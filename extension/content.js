@@ -1,0 +1,154 @@
+// 易修下载器插件 - 页面悬浮下载按钮
+// 鼠标移到页面视频上时，在视频右上角出现“下载”按钮；点击把视频源/当前页
+// 发给后台，由后台转交桌面端。按钮放在 Shadow DOM 里，样式与页面隔离，
+// 宿主元素不占布局（fixed + pointer-events:none），不干扰页面。原创实现。
+(function () {
+  'use strict';
+  if (window.__yixiuDownloaderInjected) return;
+  window.__yixiuDownloaderInjected = true;
+
+  const host = document.createElement('div');
+  host.style.cssText = 'position:fixed;left:0;top:0;width:0;height:0;z-index:2147483647;pointer-events:none;';
+  const shadow = host.attachShadow({ mode: 'closed' });
+  shadow.innerHTML = `
+    <style>
+      button {
+        position: fixed;
+        display: none;
+        align-items: center;
+        gap: 5px;
+        padding: 6px 12px;
+        border: none;
+        border-radius: 999px;
+        background: rgba(37, 99, 235, 0.95);
+        color: #fff;
+        font: 13px/1.4 -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif;
+        cursor: pointer;
+        pointer-events: auto;
+        box-shadow: 0 2px 10px rgba(0,0,0,.35);
+        white-space: nowrap;
+      }
+      button:hover { background: rgba(29, 78, 216, 0.98); }
+      button:disabled { opacity: .75; cursor: default; }
+      svg { width: 13px; height: 13px; flex: none; }
+    </style>
+    <button type="button" title="用易修下载器下载">
+      <svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.6"
+           stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M12 3v11"/><path d="M6.5 9.5 12 15l5.5-5.5"/><path d="M4 20h16"/>
+      </svg>
+      <span>下载</span>
+    </button>`;
+  const button = shadow.querySelector('button');
+  const label = shadow.querySelector('span');
+
+  let currentVideo = null;
+  let hideTimer = null;
+  let sending = false;
+
+  function ensureMounted() {
+    if (!host.isConnected && document.documentElement) {
+      document.documentElement.appendChild(host);
+    }
+  }
+
+  function positionButton() {
+    if (!currentVideo || !currentVideo.isConnected) { hide(); return; }
+    const rect = currentVideo.getBoundingClientRect();
+    if (rect.width < 160 || rect.height < 90 || rect.bottom < 0 || rect.top > innerHeight) {
+      hide();
+      return;
+    }
+    ensureMounted();
+    button.style.display = 'inline-flex';
+    // 右上角，留 10px 边距；按钮宽度未知时先按约 84px 估算，显示后再校正一次
+    const w = button.offsetWidth || 84;
+    button.style.left = `${Math.max(4, rect.right - w - 10)}px`;
+    button.style.top = `${Math.max(4, rect.top + 10)}px`;
+  }
+
+  function show(video) {
+    currentVideo = video;
+    if (hideTimer) { clearTimeout(hideTimer); hideTimer = null; }
+    if (!sending) label.textContent = '下载';
+    positionButton();
+  }
+
+  function hide() {
+    currentVideo = null;
+    button.style.display = 'none';
+  }
+
+  function scheduleHide() {
+    if (hideTimer) clearTimeout(hideTimer);
+    hideTimer = setTimeout(hide, 600);
+  }
+
+  // 找鼠标下方尺寸足够大的 video（很多播放器有覆盖层，不能只看事件目标）
+  function videoAtPoint(x, y) {
+    const videos = document.querySelectorAll('video');
+    let best = null;
+    let bestArea = 0;
+    for (const v of videos) {
+      const r = v.getBoundingClientRect();
+      if (r.width < 160 || r.height < 90) continue;
+      if (x < r.left || x > r.right || y < r.top || y > r.bottom) continue;
+      const area = r.width * r.height;
+      if (area > bestArea) { bestArea = area; best = v; }
+    }
+    return best;
+  }
+
+  let rafPending = false;
+  document.addEventListener('mousemove', (event) => {
+    if (rafPending) return;
+    rafPending = true;
+    requestAnimationFrame(() => {
+      rafPending = false;
+      // 鼠标在按钮上时保持显示（按钮在 shadow 里，事件目标是宿主）
+      if (event.target === host) return;
+      const video = videoAtPoint(event.clientX, event.clientY);
+      if (video) show(video);
+      else if (currentVideo) scheduleHide();
+    });
+  }, { passive: true });
+
+  document.addEventListener('mouseleave', scheduleHide);
+  window.addEventListener('scroll', () => { if (currentVideo) positionButton(); }, { passive: true, capture: true });
+  window.addEventListener('resize', () => { if (currentVideo) positionButton(); }, { passive: true });
+
+  button.addEventListener('mouseenter', () => {
+    if (hideTimer) { clearTimeout(hideTimer); hideTimer = null; }
+  });
+  button.addEventListener('mouseleave', scheduleHide);
+
+  button.addEventListener('click', async (event) => {
+    event.preventDefault();
+    event.stopPropagation();
+    if (sending) return;
+    sending = true;
+    button.disabled = true;
+    label.textContent = '发送中…';
+    const srcUrl = currentVideo ? (currentVideo.currentSrc || currentVideo.src || '') : '';
+    try {
+      const resp = await chrome.runtime.sendMessage({
+        type: 'yd:sendVideo',
+        srcUrl,
+        pageUrl: location.href,
+        title: document.title || '',
+      });
+      label.textContent = resp && resp.ok ? '已发送 ✓' : '发送失败';
+    } catch {
+      label.textContent = '发送失败';
+    } finally {
+      setTimeout(() => {
+        sending = false;
+        button.disabled = false;
+        label.textContent = '下载';
+        scheduleHide();
+      }, 1600);
+    }
+  });
+
+  ensureMounted();
+})();

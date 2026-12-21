@@ -1,0 +1,70 @@
+{
+  "author": "yixiulab",
+  "build": {
+    "appId": "com.yixiulab.downloader",
+    "asar": true,
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "lib/**/*",
+      "renderer/**/*",
+      "assets/**/*",
+      "package.json"
+    ],
+    "productName": "易修下载器",
+    "win": {
+      "artifactName": "YixiuDownloader-${version}-win-${arch}.${ext}",
+      "icon": "assets/icon.ico",
+      "target": [
+        {
+          "arch": [
+            "x64"
+          ],
+          "target": "zip"
+        }
+      ]
+    },
+    "extraResources": [
+      {
+        "from": "../extension",
+        "to": "extension",
+        "filter": [
+          "**/*",
+          "!test/**",
+          "!tools/**"
+        ]
+      },
+      {
+        "from": "../THIRD_PARTY_LICENSES.md",
+        "to": "THIRD_PARTY_LICENSES.md"
+      },
+      {
+        "from": "../LICENSE",
+        "to": "LICENSE"
+      }
+    ]
+  },
+  "description": "易修下载器：多连接下载与视频下载桌面端",
+  "devDependencies": {
+    "electron": "^33.2.0",
+    "electron-builder": "^24.13.3"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "license": "MIT",
+  "main": "main.js",
+  "name": "yixiu-downloader",
+  "scripts": {
+    "check": "node tools/check-syntax.js",
+    "dist": "electron-builder --win zip --x64",
+    "dist:dir": "electron-builder --win dir --x64",
+    "icon": "node tools/make-icon.js",
+    "start": "electron .",
+    "test": "node test/api-smoke.js"
+  },
+  "version": "0.1.0"
+}

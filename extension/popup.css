@@ -1,0 +1,155 @@
+/* 易修下载器插件 popup 样式（原创） */
+* { box-sizing: border-box; }
+body {
+  width: 380px;
+  margin: 0;
+  font: 13px/1.5 -apple-system, "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+  color: #1f2937;
+  background: #fff;
+}
+header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 14px 10px;
+  border-bottom: 1px solid #e5e7eb;
+}
+header h1 { font-size: 15px; margin: 0; }
+.head-text { flex: 1; min-width: 0; }
+#status {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0;
+  border: none;
+  background: none;
+  font-size: 12px;
+  color: #6b7280;
+  cursor: pointer;
+}
+.dot { width: 8px; height: 8px; border-radius: 50%; background: #d1d5db; flex: none; }
+.dot.ok { background: #16a34a; }
+.dot.bad { background: #dc2626; }
+.dot.unknown { background: #f59e0b; }
+
+button {
+  font: inherit;
+  border: 1px solid #d1d5db;
+  background: #fff;
+  border-radius: 8px;
+  padding: 7px 12px;
+  cursor: pointer;
+  color: #1f2937;
+}
+button:hover:not(:disabled) { background: #f3f4f6; }
+button:disabled { opacity: .45; cursor: default; }
+button.primary { background: #2563eb; border-color: #2563eb; color: #fff; }
+button.primary:hover:not(:disabled) { background: #1d4ed8; }
+button.ghost { border: none; color: #2563eb; padding: 4px 6px; }
+button.ghost.small { font-size: 12px; }
+
+.takeover-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 14px;
+  background: #eff6ff;
+  border-bottom: 1px solid #dbeafe;
+}
+.takeover-title { font-weight: 600; }
+.takeover-sub { font-size: 12px; color: #6b7280; }
+
+.switch { position: relative; width: 42px; height: 24px; flex: none; }
+.switch input { opacity: 0; width: 0; height: 0; }
+.slider {
+  position: absolute; inset: 0;
+  background: #d1d5db; border-radius: 999px;
+  transition: background .15s;
+  cursor: pointer;
+}
+.slider::before {
+  content: "";
+  position: absolute; left: 3px; top: 3px;
+  width: 18px; height: 18px; border-radius: 50%;
+  background: #fff; transition: transform .15s;
+  box-shadow: 0 1px 3px rgba(0,0,0,.25);
+}
+.switch input:checked + .slider { background: #2563eb; }
+.switch input:checked + .slider::before { transform: translateX(18px); }
+
+.list-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px 4px;
+  font-size: 12px;
+  color: #6b7280;
+}
+.list-head #count-text { flex: 1; }
+.select-all { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; }
+
+#resource-list {
+  list-style: none;
+  margin: 0;
+  padding: 4px 8px;
+  max-height: 320px;
+  overflow-y: auto;
+}
+#resource-list li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 6px;
+  border-radius: 8px;
+}
+#resource-list li:hover { background: #f9fafb; }
+#resource-list input[type="checkbox"] { flex: none; }
+.badge {
+  flex: none;
+  font-size: 11px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  color: #fff;
+  background: #6b7280;
+}
+.badge.video, .badge.video-platform { background: #2563eb; }
+.badge.audio { background: #7c3aed; }
+.badge.hls, .badge.dash { background: #0891b2; }
+.badge.archive { background: #d97706; }
+.badge.document { background: #059669; }
+.badge.file { background: #6b7280; }
+.meta { flex: 1; min-width: 0; }
+.filename {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.sub { display: block; font-size: 11px; color: #9ca3af; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.size { flex: none; font-size: 12px; color: #6b7280; }
+
+.empty {
+  margin: 0;
+  padding: 22px 20px;
+  text-align: center;
+  color: #9ca3af;
+  font-size: 12px;
+}
+footer {
+  display: flex;
+  gap: 8px;
+  padding: 10px 14px 12px;
+  border-top: 1px solid #e5e7eb;
+}
+footer button { flex: 1; }
+.toast {
+  margin: 0;
+  padding: 8px 14px;
+  font-size: 12px;
+  text-align: center;
+  background: #f0fdf4;
+  color: #166534;
+  border-top: 1px solid #bbf7d0;
+}
+.toast.error { background: #fef2f2; color: #991b1b; border-top-color: #fecaca; }

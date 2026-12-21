@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- 易修下载器图标（原创）：蓝色圆角方块 + 白色下载箭头 + 托盘线 -->
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2f7bff"/>
+      <stop offset="1" stop-color="#1b5fe0"/>
+    </linearGradient>
+  </defs>
+  <rect x="16" y="16" width="480" height="480" rx="108" fill="url(#bg)"/>
+  <!-- 箭杆 -->
+  <rect x="220" y="118" width="72" height="150" rx="14" fill="#ffffff"/>
+  <!-- 箭头 -->
+  <path d="M146 252 L366 252 L256 368 Z" fill="#ffffff"/>
+  <!-- 托盘 -->
+  <rect x="128" y="396" width="256" height="34" rx="17" fill="#ffffff"/>
+</svg>

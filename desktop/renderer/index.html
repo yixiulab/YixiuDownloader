@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; script-src 'self'; img-src 'self' data:">
+  <title>易修下载器</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <img src="../assets/icon-64.png" alt="" class="brand-icon">
+      <div>
+        <h1>易修下载器</h1>
+        <p class="subtitle">多连接高速下载 · 视频解析下载</p>
+      </div>
+    </div>
+    <div class="topbar-actions">
+      <span id="version-label" class="version"></span>
+      <button id="btn-settings" class="btn btn-ghost" type="button">设置</button>
+    </div>
+  </header>
+
+  <div id="update-banner" class="banner banner-update" hidden>
+    <span id="update-text"></span>
+    <button id="btn-update-open" class="btn btn-small" type="button">打开下载页</button>
+    <button id="btn-update-dismiss" class="btn btn-small btn-ghost" type="button">稍后再说</button>
+  </div>
+  <div id="notice-banner" class="banner" hidden></div>
+
+  <section class="card new-task">
+    <h2>新建任务</h2>
+    <div class="new-task-row">
+      <input id="input-url" type="text" placeholder="粘贴下载链接：文件直链、视频页、m3u8 / mpd、磁力链接…" autocomplete="off" spellcheck="false">
+    </div>
+    <div class="new-task-row options">
+      <label>类型
+        <select id="select-type">
+          <option value="auto" selected>自动识别</option>
+          <option value="http">普通文件</option>
+          <option value="video">视频</option>
+        </select>
+      </label>
+      <label>清晰度
+        <select id="select-quality">
+          <option value="best" selected>最佳画质</option>
+          <option value="1080">1080p</option>
+          <option value="720">720p</option>
+          <option value="audio">仅音频（MP3）</option>
+        </select>
+      </label>
+      <button id="btn-create" class="btn btn-primary" type="button">开始下载</button>
+    </div>
+    <p class="hint">普通文件走多连接引擎（默认 16 连接、断点续传）；视频页与 m3u8/mpd 走视频引擎，分片并发并合并为 MP4。也可以用浏览器插件一键推送。</p>
+  </section>
+
+  <section class="card task-card">
+    <div class="task-card-head">
+      <h2>下载任务</h2>
+      <span id="task-summary" class="task-summary"></span>
+    </div>
+    <div id="task-list" class="task-list"></div>
+    <div id="task-empty" class="task-empty">
+      <p>还没有任务。粘贴一个链接开始下载，或用浏览器插件推送。</p>
+    </div>
+  </section>
+
+  <section id="settings-panel" class="card settings" hidden>
+    <h2>设置</h2>
+
+    <div class="setting-row">
+      <div class="setting-label">
+        <span>下载目录</span>
+        <small>新任务默认保存到这里</small>
+      </div>
+      <div class="setting-control dir-control">
+        <input id="setting-dir" type="text" readonly>
+        <button id="btn-choose-dir" class="btn" type="button">选择…</button>
+      </div>
+    </div>
+
+    <div class="setting-row">
+      <div class="setting-label">
+        <span>默认连接数</span>
+        <small>普通文件多连接下载，失败会自动降连接重试</small>
+      </div>
+      <div class="setting-control">
+        <select id="setting-connections">
+          <option value="1">1</option>
+          <option value="4">4</option>
+          <option value="8">8</option>
+          <option value="16" selected>16（推荐）</option>
+          <option value="32">32</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="setting-row">
+      <div class="setting-label">
+        <span>关闭窗口</span>
+        <small>最小化到系统托盘，下载不中断；托盘菜单可退出</small>
+      </div>
+      <div class="setting-control">
+        <label class="switch-label">
+          <input id="setting-tray" type="checkbox" checked> 最小化到托盘
+        </label>
+      </div>
+    </div>
+
+    <div class="setting-row">
+      <div class="setting-label">
+        <span>本机 API</span>
+        <small id="api-address">http://127.0.0.1:37652</small>
+      </div>
+      <div class="setting-control dir-control">
+        <input id="setting-token" type="text" readonly placeholder="令牌加载中…">
+        <button id="btn-copy-token" class="btn" type="button">复制令牌</button>
+      </div>
+    </div>
+
+    <div class="setting-row kernel-row">
+      <div class="setting-label">
+        <span>下载内核</span>
+        <small>aria2 / yt-dlp / ffmpeg 首次使用时从官方渠道下载并校验</small>
+      </div>
+      <div class="setting-control kernel-control">
+        <ul id="kernel-list" class="kernel-list"></ul>
+        <div id="kernel-progress" class="kernel-progress" hidden>
+          <div class="progress-track"><div id="kernel-progress-bar" class="progress-bar"></div></div>
+          <span id="kernel-progress-text"></span>
+        </div>
+        <div class="kernel-buttons">
+          <button id="btn-kernels-ensure" class="btn" type="button">下载 / 检查内核</button>
+          <button id="btn-ytdlp-update" class="btn" type="button">检查 / 更新 yt-dlp</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="setting-row">
+      <div class="setting-label">
+        <span>软件更新</span>
+        <small id="update-status">启动时自动检查，有新版只提示不自动替换</small>
+      </div>
+      <div class="setting-control">
+        <button id="btn-check-update" class="btn" type="button">检查更新</button>
+      </div>
+    </div>
+  </section>
+
+  <div id="delete-modal" class="modal-mask" hidden>
+    <div class="modal">
+      <h3>删除任务</h3>
+      <p id="delete-modal-text"></p>
+      <div class="modal-buttons">
+        <button id="btn-delete-task-only" class="btn" type="button">只删任务</button>
+        <button id="btn-delete-with-file" class="btn btn-danger" type="button">任务和文件都删</button>
+        <button id="btn-delete-cancel" class="btn btn-ghost" type="button">取消</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>

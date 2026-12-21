@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>易修下载器 - 插件设置</title>
+<link rel="stylesheet" href="options.css">
+</head>
+<body>
+<main>
+  <header>
+    <img src="icons/icon48.png" alt="" width="36" height="36">
+    <div>
+      <h1>易修下载器插件设置</h1>
+      <p>通用资源嗅探 · 设置自动保存</p>
+    </div>
+    <span id="saved" class="saved" hidden>已保存 ✓</span>
+  </header>
+
+  <section>
+    <h2>接管浏览器下载</h2>
+    <label class="row">
+      <span>
+        <span class="row-title">开启接管</span>
+        <span class="row-sub">符合下方类型与大小门槛的下载，自动转交桌面端下载；发送失败时自动改回浏览器下载，不会丢文件。</span>
+      </span>
+      <span class="switch">
+        <input type="checkbox" id="takeover">
+        <span class="slider"></span>
+      </span>
+    </label>
+
+    <div class="field">
+      <span class="field-label">接管的文件类型</span>
+      <div class="types" id="takeover-types">
+        <label><input type="checkbox" value="video"> 视频</label>
+        <label><input type="checkbox" value="audio"> 音频</label>
+        <label><input type="checkbox" value="hls"> HLS 流（.m3u8）</label>
+        <label><input type="checkbox" value="dash"> DASH 流（.mpd）</label>
+        <label><input type="checkbox" value="archive"> 压缩包</label>
+        <label><input type="checkbox" value="document"> 文档</label>
+        <label><input type="checkbox" value="file"> 其他文件（安装包等）</label>
+      </div>
+    </div>
+
+    <label class="field">
+      <span class="field-label">大小门槛（MB）</span>
+      <span class="inline">
+        <input type="number" id="takeover-min-mb" min="0" step="0.5">
+        <span class="hint">小于此值的下载不接管；填 0 表示不限。大小未知的下载按类型判定。</span>
+      </span>
+    </label>
+
+    <label class="field">
+      <span class="field-label">站点黑名单</span>
+      <textarea id="blacklist" rows="4" placeholder="每行一个域名，例如：&#10;example.com&#10;cdn.example.org"></textarea>
+      <span class="hint">命中域名（或其子域名）的下载不接管，仍走浏览器下载。下载地址或来源页任一命中即生效。</span>
+    </label>
+  </section>
+
+  <section>
+    <h2>发送任务</h2>
+    <label class="row">
+      <span>
+        <span class="row-title">发送 Cookie</span>
+        <span class="row-sub">
+          默认关闭。开启后，发送任务时会把目标站点的 Cookie 一并交给本机桌面端，
+          用于下载需要登录才能访问的资源。Cookie 只发送到本机（127.0.0.1）的易修下载器，
+          不上传任何服务器。开启时浏览器会请求 Cookie 读取权限，关闭即撤销。
+        </span>
+      </span>
+      <span class="switch">
+        <input type="checkbox" id="send-cookie">
+        <span class="slider"></span>
+      </span>
+    </label>
+  </section>
+
+  <section>
+    <h2>桌面端连接</h2>
+    <label class="field">
+      <span class="field-label">桌面端端口</span>
+      <span class="inline">
+        <input type="number" id="port" min="1" max="65535" step="1">
+        <button type="button" id="test-connection">测试连接</button>
+        <span id="connection-result" class="hint"></span>
+      </span>
+      <span class="hint">默认 37652，与桌面端设置保持一致即可，一般不用改。</span>
+    </label>
+  </section>
+</main>
+<script type="module" src="options.js"></script>
+</body>
+</html>

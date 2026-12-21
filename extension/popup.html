@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>易修下载器</title>
+<link rel="stylesheet" href="popup.css">
+</head>
+<body>
+<header>
+  <img src="icons/icon48.png" alt="" width="28" height="28">
+  <div class="head-text">
+    <h1>易修下载器</h1>
+    <button id="status" type="button" title="点击重新检测桌面端">
+      <span id="status-dot" class="dot unknown"></span><span id="status-text">检测桌面端…</span>
+    </button>
+  </div>
+  <button id="open-options" type="button" class="ghost" title="打开设置">设置</button>
+</header>
+
+<section class="takeover-row">
+  <div>
+    <div class="takeover-title">接管浏览器下载</div>
+    <div class="takeover-sub">符合类型/大小的下载自动转交桌面端</div>
+  </div>
+  <label class="switch">
+    <input type="checkbox" id="takeover-toggle">
+    <span class="slider"></span>
+  </label>
+</section>
+
+<section class="list-head">
+  <label class="select-all"><input type="checkbox" id="select-all"> 全选</label>
+  <span id="count-text">本页资源</span>
+  <button id="refresh" type="button" class="ghost small">刷新</button>
+</section>
+
+<ul id="resource-list"></ul>
+<p id="empty" class="empty" hidden>
+  本页暂未嗅探到可下载资源。<br>
+  播放视频、或刷新页面后再打开这里看看。
+</p>
+
+<footer>
+  <button id="download-selected" type="button" class="primary" disabled>下载所选</button>
+  <button id="download-all" type="button" disabled>全部下载</button>
+</footer>
+<p id="toast" class="toast" hidden></p>
+
+<script type="module" src="popup.js"></script>
+</body>
+</html>
