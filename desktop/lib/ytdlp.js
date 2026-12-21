@@ -62,6 +62,9 @@ function buildArgs(task, ffmpegDir) {
     args.push('--extract-audio', '--audio-format', 'mp3', '--audio-quality', '0');
   } else {
     args.push('--merge-output-format', 'mp4');
+    // 合并时把音频统一转成 AAC（视频流复制不重编码），
+    // 避免 ac3 等编码在部分播放器无声
+    args.push('--postprocessor-args', 'Merger:-c:v copy -c:a aac -b:a 192k');
   }
   if (ffmpegDir) args.push('--ffmpeg-location', ffmpegDir);
 
@@ -177,11 +180,7 @@ class YtDlpEngine {
       cwd: task.dir
     });
     let killed = false;
-    // 双轨下载时 yt-dlp 分别上报视频轨/音频轨进度，这里聚合成总进度，
-    // 避免后一轨的总量覆盖前一轨导致百分比不可信。
-    let aggBase = 0; // 已完成轨的总字节
-    let aggLast = 0; // 当前轨上次已下字节
-    let aggCurTotal = 0; // 当前轨总字节
+    const aggregator = createProgressAggregator();
     let stderrTail = [];
     let stdoutBuf = '';
     let stderrBuf = '';
@@ -190,22 +189,14 @@ class YtDlpEngine {
       const event = parseLine(line);
       if (!event) return;
       if (event.type === 'progress' && cb.onProgress) {
-        if (event.downloaded < aggLast && aggCurTotal > 0) {
-          aggBase += aggCurTotal; // 新的一轨开始
-        }
-        aggLast = event.downloaded;
-        if (event.total > 0) aggCurTotal = event.total;
-        cb.onProgress({
-          ...event,
-          downloaded: aggBase + event.downloaded,
-          total: aggCurTotal > 0 ? aggBase + aggCurTotal : event.total
-        });
+        cb.onProgress(aggregator.progress(event));
       }
       else if (event.type === 'merging') {
         if (event.filename && cb.onFilename) cb.onFilename(event.filename);
         if (cb.onMerging) cb.onMerging();
-      } else if (event.type === 'filename' && cb.onFilename) {
-        cb.onFilename(event.filename);
+      } else if (event.type === 'filename') {
+        aggregator.newTrack(event.filename);
+        if (cb.onFilename) cb.onFilename(event.filename);
       }
     };
     const feed = (buf, chunk, isStderr) => {
@@ -262,4 +253,38 @@ class YtDlpEngine {
   }
 }
 
-module.exports = { YtDlpEngine, buildArgs, parseLine, formatForQuality };
+/*
+ * 双轨进度聚合：yt-dlp 分别下载视频轨/音频轨并各自上报进度。
+ * 以 Destination 文件名切换作为新轨信号（HLS 并发分片时 downloaded
+ * 会多次回退，不能靠数值回退猜新轨，否则总量会被反复累加膨胀）。
+ */
+function createProgressAggregator() {
+  let base = 0; // 已完成轨的总字节
+  let curTotal = 0; // 当前轨总字节
+  let curFile = '';
+  return {
+    newTrack(filename) {
+      if (filename && curFile && filename !== curFile && curTotal > 0) {
+        base += curTotal;
+        curTotal = 0;
+      }
+      if (filename) curFile = filename;
+    },
+    progress(event) {
+      if (event.total > 0) curTotal = event.total;
+      return {
+        ...event,
+        downloaded: base + event.downloaded,
+        total: curTotal > 0 ? base + curTotal : event.total
+      };
+    }
+  };
+}
+
+module.exports = {
+  YtDlpEngine,
+  buildArgs,
+  parseLine,
+  formatForQuality,
+  createProgressAggregator
+};
