@@ -28,7 +28,7 @@ const {
 } = require('./util');
 
 const MAX_YTDLP_CONCURRENT = 3;
-const POLL_INTERVAL_MS = 1000;
+const POLL_INTERVAL_MS = 500;
 
 const VALID_QUALITIES = ['best', '1080', '720', 'audio'];
 

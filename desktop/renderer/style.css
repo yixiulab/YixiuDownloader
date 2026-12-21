@@ -3,6 +3,12 @@
   box-sizing: border-box;
 }
 
+/* hidden 属性必须压过 .banner/.modal-mask 等 display:flex，
+   否则删除弹窗与空横幅会在启动时就显示（真机验收发现） */
+[hidden] {
+  display: none !important;
+}
+
 body {
   margin: 0;
   padding: 18px 22px 28px;

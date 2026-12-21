@@ -111,7 +111,7 @@ function unitChecks() {
         { url: 'https://a.com/v', dir: '/tmp/dl', kind: 'video-platform', quality: '720' },
         '/tmp/kernels/ffmpeg'
       );
-      assert.ok(args.includes('bv*[height<=720]+ba/b[height<=720]/b'));
+      assert.ok(args.includes('bv*[height<=720]+ba[acodec^=mp4a]/bv*[height<=720]+ba/b[height<=720]/b'));
       assert.ok(args.includes('--concurrent-fragments'));
       assert.ok(args.includes('8'));
       assert.ok(args.includes('--merge-output-format'));

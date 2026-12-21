@@ -13,6 +13,10 @@
 - **本机 API**：只监听 `127.0.0.1` 的本地接口，自己的脚本也能提交和管理下载任务。
 - **开源免费**：MIT 许可证，无广告、无账号、无统计上报。
 
+![主界面](docs/screenshots/09-main-with-tasks.png)
+
+![插件嗅探](docs/screenshots/07-popup.png)
+
 ## 下载与安装
 
 系统要求：Windows 10 / 11（64 位）。

@@ -489,6 +489,34 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         sendResponse(result);
         break;
       }
+      case 'yd:anchorResources': {
+        // 内容脚本扫到的页面锚点链接：按扩展名分类，命中的进资源清单
+        const tabId = sender.tab && sender.tab.id;
+        if (tabId != null && tabId >= 0 && Array.isArray(msg.urls)) {
+          const pageUrl = msg.pageUrl || sender.tab.url || '';
+          if (!detectPlatformPage(pageUrl)) {
+            for (const url of msg.urls.slice(0, 200)) {
+              const verdict = shouldKeepResource({ url, mime: '', size: 0, attachment: false });
+              if (!verdict.keep) continue;
+              addResource(tabId, {
+                id: `res-${tabId}-${simpleHash(normalizeResourceKey(url))}`,
+                url,
+                category: verdict.category,
+                kind: CAPTURE_KIND[verdict.category],
+                mime: '',
+                size: 0,
+                filename: filenameFrom({ url, title: msg.title || '', category: verdict.category }),
+                referer: pageUrl,
+                pageUrl,
+                title: msg.title || '',
+                ts: Date.now(),
+              });
+            }
+          }
+        }
+        sendResponse({ ok: true });
+        break;
+      }
       case 'yd:health': {
         sendResponse(await checkHealth());
         break;

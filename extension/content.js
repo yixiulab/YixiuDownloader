@@ -152,3 +152,45 @@
 
   ensureMounted();
 })();
+
+// ---------- 页面锚点资源扫描 ----------
+// 纯 <a href="...zip"> 这类没被浏览器实际加载的下载链接，响应头嗅探抓不到，
+// 这里扫描页面锚点把候选 URL 报给后台，由后台按扩展名分类后进资源清单。
+(function () {
+  'use strict';
+  if (window.top !== window) return; // 只扫顶层页面
+  let timer = null;
+  function scanAnchors() {
+    try {
+      const urls = new Set();
+      for (const a of document.querySelectorAll('a[href]')) {
+        const href = a.href || '';
+        if (/^https?:\/\//i.test(href)) urls.add(href);
+        if (urls.size >= 200) break;
+      }
+      if (urls.size) {
+        chrome.runtime.sendMessage({
+          type: 'yd:anchorResources',
+          urls: [...urls],
+          pageUrl: location.href,
+          title: document.title || '',
+        }).catch(() => {});
+      }
+    } catch (_) { /* 页面已卸载等，忽略 */ }
+  }
+  function schedule() {
+    clearTimeout(timer);
+    timer = setTimeout(scanAnchors, 1500);
+  }
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', schedule);
+  } else {
+    schedule();
+  }
+  setTimeout(scanAnchors, 4000); // 迟加载内容再补扫一次
+  try {
+    new MutationObserver(schedule).observe(document.documentElement, {
+      childList: true, subtree: true,
+    });
+  } catch (_) {}
+})();

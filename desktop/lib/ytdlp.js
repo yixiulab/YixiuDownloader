@@ -17,14 +17,14 @@ const IS_WIN = process.platform === 'win32';
 function formatForQuality(quality) {
   switch (String(quality || 'best').toLowerCase()) {
     case '1080':
-      return 'bv*[height<=1080]+ba/b[height<=1080]/b';
+      return 'bv*[height<=1080]+ba[acodec^=mp4a]/bv*[height<=1080]+ba/b[height<=1080]/b';
     case '720':
-      return 'bv*[height<=720]+ba/b[height<=720]/b';
+      return 'bv*[height<=720]+ba[acodec^=mp4a]/bv*[height<=720]+ba/b[height<=720]/b';
     case 'audio':
       return 'ba/b';
     case 'best':
     default:
-      return 'bv*+ba/b';
+      return 'bv*+ba[acodec^=mp4a]/bv*+ba/b';
   }
 }
 
@@ -177,6 +177,11 @@ class YtDlpEngine {
       cwd: task.dir
     });
     let killed = false;
+    // 双轨下载时 yt-dlp 分别上报视频轨/音频轨进度，这里聚合成总进度，
+    // 避免后一轨的总量覆盖前一轨导致百分比不可信。
+    let aggBase = 0; // 已完成轨的总字节
+    let aggLast = 0; // 当前轨上次已下字节
+    let aggCurTotal = 0; // 当前轨总字节
     let stderrTail = [];
     let stdoutBuf = '';
     let stderrBuf = '';
@@ -184,7 +189,18 @@ class YtDlpEngine {
     const handleLine = (line) => {
       const event = parseLine(line);
       if (!event) return;
-      if (event.type === 'progress' && cb.onProgress) cb.onProgress(event);
+      if (event.type === 'progress' && cb.onProgress) {
+        if (event.downloaded < aggLast && aggCurTotal > 0) {
+          aggBase += aggCurTotal; // 新的一轨开始
+        }
+        aggLast = event.downloaded;
+        if (event.total > 0) aggCurTotal = event.total;
+        cb.onProgress({
+          ...event,
+          downloaded: aggBase + event.downloaded,
+          total: aggCurTotal > 0 ? aggBase + aggCurTotal : event.total
+        });
+      }
       else if (event.type === 'merging') {
         if (event.filename && cb.onFilename) cb.onFilename(event.filename);
         if (cb.onMerging) cb.onMerging();
