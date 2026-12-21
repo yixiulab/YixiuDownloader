@@ -1,0 +1,39 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Install and build portable zip
+        working-directory: desktop
+        run: |
+          npm install
+          npm run dist
+      - name: Package extension zip and checksums
+        shell: pwsh
+        run: |
+          Compress-Archive -Path extension\* -DestinationPath YixiuDownloader-extension-${{ github.ref_name }}.zip
+          Copy-Item desktop\dist\YixiuDownloader-*-win-x64.zip .
+          Get-ChildItem YixiuDownloader-*.zip | ForEach-Object {
+            $h = (Get-FileHash $_.Name -Algorithm SHA256).Hash.ToLower()
+            "$h  $($_.Name)" | Out-File -Append -Encoding ascii SHA256SUMS.txt
+          }
+          Get-Content SHA256SUMS.txt
+      - name: Create GitHub Release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release create ${{ github.ref_name }} YixiuDownloader-*.zip SHA256SUMS.txt --title "易修下载器 ${{ github.ref_name }}" --generate-notes
