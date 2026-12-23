@@ -437,6 +437,89 @@ async function launchUpdater(staged, appDir, exeName, pid) {
   );
 }
 
+/* Windows 路径归一化比较（大小写/斜杠不敏感） */
+function normalizeExePath(p) {
+  return String(p || '').replace(/\//g, '\\').toLowerCase();
+}
+
+function sameExePath(a, b) {
+  return !!a && !!b && normalizeExePath(a) === normalizeExePath(b);
+}
+
+/*
+ * 单实例交接：等当前进程退出后启动另一个位置的 exe（用户双击了
+ * 新版文件夹里的 exe、旧版还在运行时用）。同样走 WMI 逃出作业对象，
+ * 确认辅助进程存活才返回，调用方随后退出本程序。
+ */
+async function launchExeAfterExit(exePath, pid, userDataDir) {
+  if (!IS_WIN) throw new Error('切换版本目前只支持 Windows 版');
+  const suffix = uniqueSuffix();
+  const logFile = path.join(userDataDir, `handover-${suffix}.log`);
+  const scriptPath = path.join(userDataDir, `handover-${suffix}.ps1`);
+  const launcherPath = path.join(userDataDir, `handover-launcher-${suffix}.cmd`);
+  const script = [
+    "$ErrorActionPreference = 'Continue'",
+    '$pidToWait = [int]$env:YD_UPDATE_PID',
+    '$exePath = $env:YD_EXE_PATH',
+    '$logFile = $env:YD_LOG_FILE',
+    'function Log($m) { Add-Content -LiteralPath $logFile -Value ((Get-Date -Format o) + " " + $m) -Encoding UTF8 }',
+    'Log "handover start, waiting pid $pidToWait"',
+    '$deadline = (Get-Date).AddSeconds(90)',
+    'while ((Get-Date) -lt $deadline) {',
+    '  $p = Get-Process -Id $pidToWait -ErrorAction SilentlyContinue',
+    '  if (-not $p) { break }',
+    '  Start-Sleep -Milliseconds 500',
+    '}',
+    'Start-Sleep -Milliseconds 800',
+    'Log "starting $exePath"',
+    'Start-Process -FilePath $exePath -WorkingDirectory (Split-Path -Parent $exePath)',
+    'Log "handover done"',
+    ''
+  ].join('\r\n');
+  fs.writeFileSync(scriptPath, script, 'ascii');
+  const envVars = {
+    YD_UPDATE_PID: String(pid),
+    YD_EXE_PATH: exePath,
+    YD_LOG_FILE: logFile
+  };
+  const cmdLines = ['@echo off', 'chcp 65001 >nul'];
+  for (const [key, value] of Object.entries(envVars)) {
+    cmdLines.push(`set "${key}=${String(value).replace(/"/g, '')}"`);
+  }
+  cmdLines.push(
+    `start "" /b powershell.exe -NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File "${scriptPath}"`
+  );
+  fs.writeFileSync(launcherPath, '\uFEFF' + cmdLines.join('\r\n') + '\r\n', 'utf8');
+
+  const wmiOk = await new Promise((resolve) => {
+    const psSingle = (s) => "'" + String(s).replace(/'/g, "''") + "'";
+    const command =
+      'Invoke-CimMethod -ClassName Win32_Process -MethodName Create ' +
+      `-Arguments @{CommandLine=${psSingle(`cmd.exe /c "${launcherPath}"`)}} ` +
+      '| Select-Object -ExpandProperty ReturnValue';
+    const child = spawn(
+      'powershell.exe',
+      ['-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-Command', command],
+      { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] }
+    );
+    let out = '';
+    const timer = setTimeout(() => {
+      try { child.kill(); } catch (_) {}
+      resolve(false);
+    }, 20000);
+    child.stdout.on('data', (c) => { out += String(c); });
+    child.on('error', () => { clearTimeout(timer); resolve(false); });
+    child.on('close', () => {
+      clearTimeout(timer);
+      resolve(out.trim() === '0');
+    });
+  });
+  if (wmiOk && (await waitForLog(logFile, 8000))) {
+    return { logFile, method: 'wmi' };
+  }
+  throw new Error('切换失败：辅助进程启动不起来，当前版本继续运行；请先手动退出旧版，再打开新版');
+}
+
 module.exports = {
   checkForUpdate,
   compareVersions,
@@ -447,5 +530,8 @@ module.exports = {
   robustRemove,
   cleanupStaleUpdates,
   friendlyUpdateError,
-  uniqueSuffix
+  uniqueSuffix,
+  normalizeExePath,
+  sameExePath,
+  launchExeAfterExit
 };
