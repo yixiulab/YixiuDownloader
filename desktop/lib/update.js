@@ -23,6 +23,10 @@ const {
 } = require('./util');
 const { extractArchive } = require('./kernels');
 
+// Electron 会把 .asar 文件当归档拦截 fs 操作，导致更新残留里的
+// resources/app.asar 删不掉（真机验收实测）；关掉 asar 集成后按普通文件删
+try { process.noAsar = true; } catch (_) {}
+
 const REPO = 'yixiulab/YixiuDownloader';
 const IS_WIN = process.platform === 'win32';
 
