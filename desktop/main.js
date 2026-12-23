@@ -23,7 +23,9 @@ const { createApiServer, ensureToken, DEFAULT_PORT } = require('./lib/server');
 const {
   checkForUpdate,
   downloadAndStageUpdate,
-  launchUpdater
+  launchUpdater,
+  cleanupStaleUpdates,
+  friendlyUpdateError
 } = require('./lib/update');
 const {
   ensureDir,
@@ -223,7 +225,11 @@ function registerIpc() {
   });
   ipcMain.handle('kernels:check-ytdlp', () => kernels.checkYtDlpUpdate());
 
-  ipcMain.handle('update:check', () => checkForUpdate(APP_VERSION));
+  ipcMain.handle('update:check', async () => {
+    const info = await checkForUpdate(APP_VERSION);
+    if (!info.ok) info.error = friendlyUpdateError(new Error(info.error));
+    return info;
+  });
   /*
    * 一键更新：下载新版 -> 校验 -> 解压 -> 启动隐藏辅助进程替换 -> 退出本程序，
    * 辅助进程等本进程退出后覆盖程序文件并自动重启新版。
@@ -236,7 +242,7 @@ function registerIpc() {
     updating = true;
     try {
       const info = await checkForUpdate(APP_VERSION);
-      if (!info.ok) throw new Error(`检查更新失败：${info.error}`);
+      if (!info.ok) throw new Error(info.error);
       if (!info.hasUpdate) return { updated: false, message: '已是最新版' };
       const staged = await downloadAndStageUpdate(
         info,
@@ -255,6 +261,18 @@ function registerIpc() {
         app.quit();
       }, 600);
       return { updated: true, version: info.latest };
+    } catch (err) {
+      // 原始错误写日志供排查，界面只显示一条中文提示
+      const raw = String((err && err.stack) || err);
+      log(`更新失败（原始错误）：${raw}`);
+      try {
+        fs.appendFileSync(
+          path.join(app.getPath('userData'), 'update-error.log'),
+          `${new Date().toISOString()} ${raw}\n`,
+          'utf8'
+        );
+      } catch (_) {}
+      throw new Error(friendlyUpdateError(err));
     } finally {
       updating = false;
     }
@@ -319,6 +337,9 @@ async function boot() {
   registerIpc();
   createWindow();
   createTray();
+
+  // 启动时顺手清旧更新残留（后台进行，失败不影响使用）
+  cleanupStaleUpdates(userData, APP_VERSION, log).catch(() => {});
 
   const restored = tasks.restore();
   if (restored) log(`已恢复 ${restored} 个历史任务`);
