@@ -25,7 +25,10 @@ const {
   downloadAndStageUpdate,
   launchUpdater,
   cleanupStaleUpdates,
-  friendlyUpdateError
+  friendlyUpdateError,
+  compareVersions,
+  sameExePath,
+  launchExeAfterExit
 } = require('./lib/update');
 const {
   ensureDir,
@@ -317,6 +320,7 @@ async function startApiServer() {
 
 async function boot() {
   const userData = app.getPath('userData');
+  writeRunningInfo();
   loadSettings();
   apiToken = ensureToken(userData);
 
@@ -368,11 +372,108 @@ async function boot() {
     .catch(() => {});
 }
 
-/* 单实例：第二次启动只唤起已有窗口（也避免 API 端口冲突） */
+/*
+ * 单实例 + 版本交接：
+ * - 同一路径第二次启动：只唤起已有窗口
+ * - 不同路径（用户解压了新版文件夹双击 exe，旧版还在运行）：
+ *   明确弹窗说明当前运行版本，并可一键退出旧版切换过去，
+ *   不再无声弹回旧窗口让人以为新版没打开（用户 2026-12-23 实测）
+ * - 正在运行的是不支持交接的旧版（<0.1.5）时，新版进程自己弹窗说明
+ */
+function runningInfoFile() {
+  return path.join(app.getPath('userData'), 'running-instance.json');
+}
+
+function writeRunningInfo() {
+  try {
+    atomicWriteJson(runningInfoFile(), {
+      version: APP_VERSION,
+      execPath: process.execPath,
+      pid: process.pid,
+      startedAt: new Date().toISOString()
+    });
+  } catch (_) {}
+}
+
+function readRunningInfo() {
+  return readJsonSafe(runningInfoFile(), null);
+}
+
+let handoverPromptOpen = false;
+async function onSecondInstance(_event, argv) {
+  showWindow();
+  const otherExe = argv && argv[0];
+  if (!otherExe || sameExePath(otherExe, process.execPath)) return;
+  if (handoverPromptOpen) return;
+  handoverPromptOpen = true;
+  try {
+    const { response } = await dialog.showMessageBox(mainWindow, {
+      type: 'question',
+      title: '易修下载器',
+      message: `旧版 v${APP_VERSION} 正在运行`,
+      detail:
+        `你刚打开的是另一个位置的易修下载器：\n${otherExe}\n\n` +
+        `当前正在运行的是 v${APP_VERSION}：\n${process.execPath}\n\n` +
+        '是否退出当前版本，切换到刚打开的那个？任务和设置保留，不受影响。',
+      buttons: ['退出旧版，切换过去', '继续用当前版本'],
+      defaultId: 0,
+      cancelId: 1
+    });
+    if (response !== 0) return;
+    try {
+      await launchExeAfterExit(otherExe, process.pid, app.getPath('userData'));
+      log(`单实例交接：退出 v${APP_VERSION}，切换到 ${otherExe}`);
+      isQuitting = true;
+      app.quit();
+    } catch (err) {
+      dialog.showMessageBox(mainWindow, {
+        type: 'error',
+        title: '易修下载器',
+        message: '切换失败',
+        detail: `${err.message}\n\n也可以先从托盘退出旧版，再打开新版。`,
+        buttons: ['知道了']
+      });
+    }
+  } finally {
+    handoverPromptOpen = false;
+  }
+}
+
 if (!app.requestSingleInstanceLock()) {
-  app.quit();
+  // 已有实例在运行。若对方是支持交接的新版，它会弹窗处理，这里静默退出；
+  // 若对方是旧版（无运行信息或版本 <0.1.5），自己弹窗说清，避免无声弹回旧窗口。
+  const info = readRunningInfo();
+  let pidAlive = false;
+  if (info && info.pid) {
+    try {
+      process.kill(info.pid, 0);
+      pidAlive = true;
+    } catch (_) {}
+  }
+  const otherSupportsHandover =
+    info && pidAlive && compareVersions(info.version, '0.1.5') >= 0;
+  const samePath = info && sameExePath(info.execPath, process.execPath);
+  if (!otherSupportsHandover && !samePath && app.isPackaged) {
+    app.whenReady().then(() => {
+      dialog.showMessageBoxSync({
+        type: 'info',
+        title: '易修下载器',
+        message: info && info.version
+          ? `旧版 v${info.version} 正在运行`
+          : '已有易修下载器正在运行',
+        detail:
+          `你打开的这个是 v${APP_VERSION}：\n${process.execPath}\n\n` +
+          '但旧版还在运行，所以弹回的是旧版窗口，这个新版没有打开。\n' +
+          '请先退出旧版（托盘图标右键退出，或关闭旧版窗口后从托盘退出），再打开这个新版。任务和设置保留，不受影响。',
+        buttons: ['知道了']
+      });
+      app.quit();
+    });
+  } else {
+    app.quit();
+  }
 } else {
-  app.on('second-instance', showWindow);
+  app.on('second-instance', onSecondInstance);
   app.whenReady().then(boot).catch((err) => {
     console.error(err);
     app.quit();
@@ -393,6 +494,10 @@ if (!app.requestSingleInstanceLock()) {
       tasks.shutdown();
       if (aria2) await aria2.shutdown();
       if (apiServer) await apiServer.close();
+      const info = readRunningInfo();
+      if (info && info.pid === process.pid) {
+        try { fs.unlinkSync(runningInfoFile()); } catch (_) {}
+      }
     } catch (err) {
       log(`退出清理出错：${err.message}`);
     }
