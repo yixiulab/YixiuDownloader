@@ -102,30 +102,38 @@ async function downloadAndStageUpdate(info, userDataDir, onProgress) {
   const version = info.latest;
   const updateDir = path.join(userDataDir, 'updates', version);
   const zipPath = path.join(updateDir, info.zipName);
-  const stagingDir = path.join(updateDir, 'staging');
+  // 每次尝试用独立 staging 目录：上次失败残留（文件被占用删不掉）
+  // 不会让重试卡在 ENOTEMPTY（v0.1.2 验收实测问题）
+  const stagingDir = path.join(updateDir, `staging-${Date.now()}`);
   ensureDir(updateDir);
 
-  // 1. 下载 zip（已下载且校验通过则复用，断点场景简单处理：重下）
-  report({ phase: 'downloading', percent: 0, received: 0, total: info.zipSize || 0 });
-  await downloadFile(info.zipUrl, zipPath, (p) => {
-    report({ phase: 'downloading', percent: p.percent, received: p.received, total: p.total });
-  });
-
-  // 2. SHA256 校验（Release 资产清单）；清单拿不到或对不上都中止，保留旧版
-  report({ phase: 'verifying', percent: 100 });
+  // 先取校验清单：本地已有同名 zip 且校验通过就复用，失败重试不用重下 100MB
   if (!info.sumsUrl) throw new Error('新版缺少校验清单，已中止更新，旧版不受影响');
   const sumsText = await fetchText(info.sumsUrl);
   const expected = parseChecksumList(sumsText).get(info.zipName);
   if (!expected) throw new Error('校验清单里没有便携包条目，已中止更新，旧版不受影响');
+
+  let reuse = false;
+  if (fs.existsSync(zipPath)) {
+    reuse = (await sha256File(zipPath)) === expected;
+  }
+  if (!reuse) {
+    report({ phase: 'downloading', percent: 0, received: 0, total: info.zipSize || 0 });
+    await downloadFile(info.zipUrl, zipPath, (p) => {
+      report({ phase: 'downloading', percent: p.percent, received: p.received, total: p.total });
+    });
+  }
+
+  // SHA256 校验；对不上中止，保留旧版
+  report({ phase: 'verifying', percent: 100 });
   const actual = await sha256File(zipPath);
   if (actual !== expected) {
     try { fs.unlinkSync(zipPath); } catch (_) {}
     throw new Error('更新包校验失败（可能下载损坏），已中止更新，旧版不受影响，请重试');
   }
 
-  // 3. 解压到 staging 并确认主程序在
+  // 解压到 staging 并确认主程序在
   report({ phase: 'extracting', percent: 100 });
-  fs.rmSync(stagingDir, { recursive: true, force: true });
   await extractArchive(zipPath, stagingDir);
   const stagedExe = findStagedExe(stagingDir);
   if (!stagedExe) throw new Error('更新包里没找到主程序，已中止更新，旧版不受影响');
@@ -179,35 +187,113 @@ function buildUpdaterScript() {
   ].join('\r\n');
 }
 
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+/* 等辅助进程写出日志首行，确认它真的活了（最多等 timeoutMs） */
+async function waitForLog(logFile, timeoutMs) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    try {
+      if (fs.existsSync(logFile) && fs.statSync(logFile).size > 0) return true;
+    } catch (_) {}
+    await sleep(250);
+  }
+  return false;
+}
+
 /*
- * 启动隐藏辅助进程做替换，然后调用方应立即退出本程序。
- * appDir: 当前程序目录；exeName: 主程序文件名；pid: 本进程 pid
+ * 启动隐藏辅助进程做替换，并确认它存活后才返回；调用方随后退出本程序。
+ *
+ * 为什么不用普通 spawn detached：Electron/Chromium 把子进程放进
+ * Windows 作业对象（job object），主进程退出时子进程会被一并杀掉，
+ * detached 也逃不出去（v0.1.1->v0.1.2 真机验收两次复现：旧版退出、
+ * 辅助进程无日志无替换）。改用 WMI Win32_Process.Create 拉起，
+ * 新进程由 WMI 服务创建、不在本进程作业对象内，能活过主进程退出。
+ * WMI 失败时退回直接 spawn；两种都确认不到存活就抛错，
+ * 调用方不要退出，旧版继续可用。
  */
-function launchUpdater(staged, appDir, exeName, pid) {
+async function launchUpdater(staged, appDir, exeName, pid) {
   if (!IS_WIN) throw new Error('自动更新目前只支持 Windows 版');
   const backupDir = path.join(staged.updateDir, 'backup');
   const logFile = path.join(staged.updateDir, 'updater.log');
   const scriptPath = path.join(staged.updateDir, 'updater.ps1');
+  const launcherPath = path.join(staged.updateDir, 'updater-launcher.cmd');
   fs.writeFileSync(scriptPath, buildUpdaterScript(), 'ascii');
-  const child = spawn(
-    'powershell.exe',
-    ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', scriptPath],
-    {
-      windowsHide: true,
-      detached: true,
-      stdio: 'ignore',
-      env: Object.assign({}, process.env, {
-        YD_UPDATE_PID: String(pid),
-        YD_APP_DIR: appDir,
-        YD_STAGING_DIR: staged.stagingDir,
-        YD_BACKUP_DIR: backupDir,
-        YD_EXE_NAME: exeName,
-        YD_LOG_FILE: logFile
-      })
-    }
+  try { fs.unlinkSync(logFile); } catch (_) {}
+
+  const envVars = {
+    YD_UPDATE_PID: String(pid),
+    YD_APP_DIR: appDir,
+    YD_STAGING_DIR: staged.stagingDir,
+    YD_BACKUP_DIR: backupDir,
+    YD_EXE_NAME: exeName,
+    YD_LOG_FILE: logFile
+  };
+
+  // 启动器 cmd：设环境变量后隐藏启动 PowerShell 脚本。
+  // cmd 文件用系统代码页写路径，中文路径在中文/意大利语系统下
+  // 都可能出问题，所以路径里的非 ASCII 只出现在 exeName，
+  // 其余路径若含中文则靠 chcp 65001 + UTF-8 BOM 兜底。
+  const cmdLines = ['@echo off', 'chcp 65001 >nul'];
+  for (const [key, value] of Object.entries(envVars)) {
+    cmdLines.push(`set "${key}=${String(value).replace(/"/g, '')}"`);
+  }
+  cmdLines.push(
+    `start "" /b powershell.exe -NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File "${scriptPath}"`
   );
-  child.unref();
-  return { logFile, backupDir };
+  fs.writeFileSync(launcherPath, '\uFEFF' + cmdLines.join('\r\n') + '\r\n', 'utf8');
+
+  // 方式一：WMI 创建（逃出作业对象）
+  const wmiOk = await new Promise((resolve) => {
+    const psSingle = (s) => "'" + String(s).replace(/'/g, "''") + "'";
+    const command =
+      'Invoke-CimMethod -ClassName Win32_Process -MethodName Create ' +
+      `-Arguments @{CommandLine=${psSingle(`cmd.exe /c "${launcherPath}"`)}} ` +
+      '| Select-Object -ExpandProperty ReturnValue';
+    const child = spawn(
+      'powershell.exe',
+      ['-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-Command', command],
+      { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] }
+    );
+    let out = '';
+    const timer = setTimeout(() => {
+      try { child.kill(); } catch (_) {}
+      resolve(false);
+    }, 20000);
+    child.stdout.on('data', (c) => { out += String(c); });
+    child.on('error', () => { clearTimeout(timer); resolve(false); });
+    child.on('close', () => {
+      clearTimeout(timer);
+      resolve(out.trim() === '0');
+    });
+  });
+  if (wmiOk && (await waitForLog(logFile, 8000))) {
+    return { logFile, backupDir, method: 'wmi' };
+  }
+
+  // 方式二：直接 detached spawn（部分环境作业对象不杀子进程时可用）
+  try {
+    const child = spawn(
+      'powershell.exe',
+      ['-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden',
+       '-ExecutionPolicy', 'Bypass', '-File', scriptPath],
+      {
+        windowsHide: true,
+        detached: true,
+        stdio: 'ignore',
+        env: Object.assign({}, process.env, envVars)
+      }
+    );
+    child.on('error', () => {});
+    child.unref();
+  } catch (_) {}
+  if (await waitForLog(logFile, 8000)) {
+    return { logFile, backupDir, method: 'spawn' };
+  }
+
+  throw new Error(
+    '更新辅助进程启动失败，已保留旧版继续使用；可到下载页手动下载新版，或重试一次'
+  );
 }
 
 module.exports = {

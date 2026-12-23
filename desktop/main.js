@@ -246,8 +246,9 @@ function registerIpc() {
       sendToRenderer('update:progress', { phase: 'restarting', percent: 100 });
       const appDir = path.dirname(process.execPath);
       const exeName = path.basename(process.execPath);
-      launchUpdater(staged, appDir, exeName, process.pid);
-      log(`已启动更新辅助进程，目标版本 v${info.latest}，本程序即将退出`);
+      // 确认辅助进程存活后才退出；启动失败会抛错，旧版继续可用
+      const launched = await launchUpdater(staged, appDir, exeName, process.pid);
+      log(`更新辅助进程已启动（${launched.method}），目标版本 v${info.latest}，本程序即将退出`);
       // 稍等一拍让渲染进程收到重启提示，再走正常退出清理
       setTimeout(() => {
         isQuitting = true;
