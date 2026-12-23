@@ -140,11 +140,14 @@ async function cleanupStaleUpdates(userDataDir, currentVersion, log) {
   try {
     const updatesDir = path.join(userDataDir, 'updates');
     if (!fs.existsSync(updatesDir)) return { removed, failed };
+    // 先收集全部清理目标，再并行删：某个残留被占用重试时不拖住其他残留
+    // （真机验收发现串行清理会在短命启动里清不完）
+    const targets = [];
     for (const entry of fs.readdirSync(updatesDir, { withFileTypes: true })) {
       const full = path.join(updatesDir, entry.name);
       if (!entry.isDirectory()) continue;
       if (/^(staging|backup)/i.test(entry.name)) {
-        (await robustRemove(full)) ? removed.push(full) : failed.push(full);
+        targets.push(full);
         continue;
       }
       if (!/^\d+\.\d+\.\d+/.test(entry.name)) continue;
@@ -158,16 +161,18 @@ async function cleanupStaleUpdates(userDataDir, currentVersion, log) {
             fs.copyFileSync(logs[0], path.join(updatesDir, 'last-updater.log'));
           }
         } catch (_) {}
-        (await robustRemove(full)) ? removed.push(full) : failed.push(full);
+        targets.push(full);
       } else {
         for (const sub of fs.readdirSync(full, { withFileTypes: true })) {
           if (sub.isDirectory() && /^(staging|backup)/i.test(sub.name)) {
-            const subFull = path.join(full, sub.name);
-            (await robustRemove(subFull)) ? removed.push(subFull) : failed.push(subFull);
+            targets.push(path.join(full, sub.name));
           }
         }
       }
     }
+    await Promise.all(targets.map(async (target) => {
+      (await robustRemove(target)) ? removed.push(target) : failed.push(target);
+    }));
   } catch (err) {
     say(`清理旧更新残留出错（忽略）：${err.message}`);
   }
