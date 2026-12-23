@@ -62,6 +62,17 @@ ok('正常任务名不动', () => {
   assert.strictEqual(task.filename, '正常名字.mp4');
 });
 
+ok('不带 filename 时从 URL 猜中文名', () => {
+  const { filenameFromUrl } = require('../lib/util');
+  assert.strictEqual(
+    filenameFromUrl('https://example.com/%E6%89%93%E9%93%81%E8%8A%B1.webm'),
+    '打铁花.webm'
+  );
+  // tasks.create 的判空逻辑：空 filename 不能先被 sanitize 成 download
+  const { sanitizeFilename } = require('../lib/util');
+  assert.strictEqual(sanitizeFilename('', ''), 'download'); // 记录兜底行为
+});
+
 ok('yt-dlp 参数强制 UTF-8 输出', () => {
   const args = buildArgs(
     { url: 'https://example.com/v', dir: tmp, quality: 'best', kind: 'video-platform' },

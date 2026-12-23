@@ -139,7 +139,9 @@ class TaskManager extends EventEmitter {
     const isMagnet = /^magnet:/i.test(url);
 
     // 文件名：插件给的 > URL 猜的 > 页面标题 > 兜底名；按 mime 补扩展名
-    let filename = sanitizeFilename(input.filename || '', '');
+    // 注意 sanitizeFilename 空名会兜底成 'download'，必须先判空，
+    // 否则 URL 猜名分支永远走不到（v0.1.1 验收发现）
+    let filename = input.filename ? sanitizeFilename(input.filename, '') : '';
     if (!filename && engine === 'aria2' && !isMagnet) {
       filename = filenameFromUrl(url);
     }
