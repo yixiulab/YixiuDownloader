@@ -399,10 +399,21 @@ function readRunningInfo() {
   return readJsonSafe(runningInfoFile(), null);
 }
 
+function secondInstanceLog(message) {
+  try {
+    fs.appendFileSync(
+      path.join(app.getPath('userData'), 'second-instance.log'),
+      `${new Date().toISOString()} v${APP_VERSION} pid=${process.pid} ${message}\n`,
+      'utf8'
+    );
+  } catch (_) {}
+}
+
 let handoverPromptOpen = false;
 async function onSecondInstance(_event, argv) {
   showWindow();
   const otherExe = argv && argv[0];
+  secondInstanceLog(`second-instance argv=${JSON.stringify(argv)} execPath=${process.execPath}`);
   if (!otherExe || sameExePath(otherExe, process.execPath)) return;
   if (handoverPromptOpen) return;
   handoverPromptOpen = true;
@@ -453,6 +464,9 @@ if (!app.requestSingleInstanceLock()) {
   const otherSupportsHandover =
     info && pidAlive && compareVersions(info.version, '0.1.5') >= 0;
   const samePath = info && sameExePath(info.execPath, process.execPath);
+  secondInstanceLog(
+    `lock-failed execPath=${process.execPath} running=${JSON.stringify(info)} pidAlive=${pidAlive} supportsHandover=${!!otherSupportsHandover} samePath=${!!samePath}`
+  );
   if (!otherSupportsHandover && !samePath && app.isPackaged) {
     app.whenReady().then(() => {
       dialog.showMessageBoxSync({
