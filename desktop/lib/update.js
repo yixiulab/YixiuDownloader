@@ -3,7 +3,7 @@
  * 易修下载器 - 自动更新（原创代码）
  *
  * 闭环：查 GitHub Releases 最新版 -> 下载便携版 zip -> 用 Release 里的
- * SHA256SUMS.txt 校验 -> 解压到 userData/updates/<版本>/staging ->
+ * SHA256SUMS.txt 校验 -> 解压到 userData/updates/<版本>/staging-<唯一后缀> ->
  * 写一个隐藏的 PowerShell 辅助脚本：等本进程退出后备份旧程序目录、
  * 把新版文件覆盖进去、启动新版；覆盖失败则从备份恢复旧版再启动。
  * 用户数据（任务/设置/内核）都在 userData，不在程序目录，更新不动它们。
@@ -11,6 +11,7 @@
  */
 const fs = require('fs');
 const path = require('path');
+const crypto = require('crypto');
 const { spawn } = require('child_process');
 const {
   fetchJson,
@@ -79,6 +80,123 @@ async function checkForUpdate(currentVersion) {
   }
 }
 
+const sleepMs = (ms) => new Promise((r) => setTimeout(r, ms));
+
+/* 唯一后缀：时间戳+随机，任何残留目录都不会和本次更新撞名 */
+function uniqueSuffix() {
+  return `${Date.now()}-${crypto.randomBytes(3).toString('hex')}`;
+}
+
+/* 递归去掉只读属性（best effort），让删除能进行下去 */
+function makeWritableRecursive(target) {
+  try {
+    const stat = fs.lstatSync(target);
+    try { fs.chmodSync(target, stat.isDirectory() ? 0o777 : 0o666); } catch (_) {}
+    if (stat.isDirectory()) {
+      for (const name of fs.readdirSync(target)) {
+        makeWritableRecursive(path.join(target, name));
+      }
+    }
+  } catch (_) {}
+}
+
+/*
+ * 彻底删除文件/目录：递归强制删 + 去只读 + 多轮重试（处理文件占用）。
+ * 永不抛错，返回是否删干净；删不掉也不阻断更新（调用方换新目录继续）。
+ * 背景：v0.1.1 更新器复用固定 staging 目录，残留非空目录让 rmdir
+ * 抛 ENOTEMPTY，更新直接失败（用户 2026-12-23 主电脑实测）。
+ */
+async function robustRemove(target, attempts) {
+  const rounds = attempts || 4;
+  for (let i = 0; i < rounds; i++) {
+    try {
+      await fs.promises.rm(target, {
+        recursive: true,
+        force: true,
+        maxRetries: 3,
+        retryDelay: 200
+      });
+    } catch (_) {}
+    if (!fs.existsSync(target)) return true;
+    makeWritableRecursive(target);
+    await sleepMs(300 * (i + 1));
+  }
+  try {
+    await fs.promises.rm(target, { recursive: true, force: true });
+  } catch (_) {}
+  return !fs.existsSync(target);
+}
+
+/*
+ * 启动时顺手清旧更新残留（best effort，永不抛错、不阻断启动）：
+ * - 已装版本及更旧的版本目录整删（updater.log 先留一份 last-updater.log）
+ * - 未来版本目录只清 staging、backup 残留，保留 zip 供重试复用
+ * - updates 根目录下的 staging、backup* 残留整删
+ */
+async function cleanupStaleUpdates(userDataDir, currentVersion, log) {
+  const say = log || (() => {});
+  const removed = [];
+  const failed = [];
+  try {
+    const updatesDir = path.join(userDataDir, 'updates');
+    if (!fs.existsSync(updatesDir)) return { removed, failed };
+    for (const entry of fs.readdirSync(updatesDir, { withFileTypes: true })) {
+      const full = path.join(updatesDir, entry.name);
+      if (!entry.isDirectory()) continue;
+      if (/^(staging|backup)/i.test(entry.name)) {
+        (await robustRemove(full)) ? removed.push(full) : failed.push(full);
+        continue;
+      }
+      if (!/^\d+\.\d+\.\d+/.test(entry.name)) continue;
+      if (compareVersions(entry.name, currentVersion) <= 0) {
+        try {
+          const logs = fs.readdirSync(full)
+            .filter((n) => /^updater.*\.log$/i.test(n))
+            .map((n) => path.join(full, n))
+            .sort((a, b) => fs.statSync(b).mtimeMs - fs.statSync(a).mtimeMs);
+          if (logs.length) {
+            fs.copyFileSync(logs[0], path.join(updatesDir, 'last-updater.log'));
+          }
+        } catch (_) {}
+        (await robustRemove(full)) ? removed.push(full) : failed.push(full);
+      } else {
+        for (const sub of fs.readdirSync(full, { withFileTypes: true })) {
+          if (sub.isDirectory() && /^(staging|backup)/i.test(sub.name)) {
+            const subFull = path.join(full, sub.name);
+            (await robustRemove(subFull)) ? removed.push(subFull) : failed.push(subFull);
+          }
+        }
+      }
+    }
+  } catch (err) {
+    say(`清理旧更新残留出错（忽略）：${err.message}`);
+  }
+  if (removed.length) say(`已清理 ${removed.length} 处旧更新残留`);
+  if (failed.length) say(`有 ${failed.length} 处旧更新残留删不掉，已跳过不影响使用`);
+  return { removed, failed };
+}
+
+/*
+ * 把更新错误翻译成用户能看懂的中文；原始错误只进日志，不甩给用户。
+ * 我们自己抛的中文错误原样保留。
+ */
+function friendlyUpdateError(err) {
+  const raw = String((err && err.message) || err || '');
+  const msg = raw
+    .replace(/^Error invoking remote method '[^']+':\s*/i, '')
+    .replace(/^Error:\s*/i, '')
+    .trim();
+  if (/ENOTEMPTY|EPERM|EBUSY|EACCES|directory not empty|being used by another process/i.test(msg)) {
+    return '更新失败：临时文件清理不掉或被占用，已保留旧版，可点「重试更新」，或打开下载页手动下载';
+  }
+  if (/校验失败|缺少校验清单|没有便携包条目/.test(msg)) return msg;
+  if (/ENOTFOUND|ECONNRESET|ECONNREFUSED|ETIMEDOUT|fetch failed|network|HTTP \d/i.test(msg)) {
+    return '更新失败：网络连接不上更新服务器，已保留旧版，检查网络后可点「重试更新」，或打开下载页手动下载';
+  }
+  if (/[\u4e00-\u9fff]/.test(msg) && !/[A-Z]{4,}/.test(msg)) return msg;
+  return '更新失败：已保留旧版，可点「重试更新」，或打开下载页手动下载';
+}
+
 /* 在解压目录里定位主程序 exe（electron-builder 便携包根目录） */
 function findStagedExe(stagingDir) {
   if (!fs.existsSync(stagingDir)) return null;
@@ -102,10 +220,16 @@ async function downloadAndStageUpdate(info, userDataDir, onProgress) {
   const version = info.latest;
   const updateDir = path.join(userDataDir, 'updates', version);
   const zipPath = path.join(updateDir, info.zipName);
-  // 每次尝试用独立 staging 目录：上次失败残留（文件被占用删不掉）
-  // 不会让重试卡在 ENOTEMPTY（v0.1.2 验收实测问题）
-  const stagingDir = path.join(updateDir, `staging-${Date.now()}`);
   ensureDir(updateDir);
+  // 先顺手清同版本旧 staging/backup 残留；删不掉也不阻断，
+  // 本次用带随机后缀的唯一 staging 目录，绝不复用残留
+  try {
+    for (const sub of fs.readdirSync(updateDir, { withFileTypes: true })) {
+      if (sub.isDirectory() && /^(staging|backup)/i.test(sub.name)) {
+        await robustRemove(path.join(updateDir, sub.name));
+      }
+    }
+  } catch (_) {}
 
   // 先取校验清单：本地已有同名 zip 且校验通过就复用，失败重试不用重下 100MB
   if (!info.sumsUrl) throw new Error('新版缺少校验清单，已中止更新，旧版不受影响');
@@ -132,12 +256,24 @@ async function downloadAndStageUpdate(info, userDataDir, onProgress) {
     throw new Error('更新包校验失败（可能下载损坏），已中止更新，旧版不受影响，请重试');
   }
 
-  // 解压到 staging 并确认主程序在
+  // 解压到唯一 staging 并确认主程序在；解压失败换一个新目录再试一次，
+  // 失败的 staging 尽力清理，清理失败不阻断
   report({ phase: 'extracting', percent: 100 });
-  await extractArchive(zipPath, stagingDir);
-  const stagedExe = findStagedExe(stagingDir);
-  if (!stagedExe) throw new Error('更新包里没找到主程序，已中止更新，旧版不受影响');
-  return { stagingDir, exeName: path.basename(stagedExe), version, updateDir };
+  let lastErr = null;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const stagingDir = path.join(updateDir, `staging-${uniqueSuffix()}`);
+    try {
+      await extractArchive(zipPath, stagingDir);
+      const stagedExe = findStagedExe(stagingDir);
+      if (!stagedExe) throw new Error('更新包里没找到主程序，已中止更新，旧版不受影响');
+      return { stagingDir, exeName: path.basename(stagedExe), version, updateDir };
+    } catch (err) {
+      lastErr = err;
+      await robustRemove(stagingDir);
+      if (/没找到主程序/.test(err.message)) throw err;
+    }
+  }
+  throw lastErr || new Error('更新包解压失败，已中止更新，旧版不受影响，请重试');
 }
 
 /*
@@ -182,6 +318,10 @@ function buildUpdaterScript() {
     '}',
     'Log "starting $exePath"',
     'Start-Process -FilePath $exePath -WorkingDirectory $appDir',
+    'if ($copyCode -lt 8) {',
+    '  Remove-Item -LiteralPath $staging -Recurse -Force -ErrorAction SilentlyContinue',
+    '  Log "staging cleaned"',
+    '}',
     'Log "updater done"',
     ''
   ].join('\r\n');
@@ -214,12 +354,13 @@ async function waitForLog(logFile, timeoutMs) {
  */
 async function launchUpdater(staged, appDir, exeName, pid) {
   if (!IS_WIN) throw new Error('自动更新目前只支持 Windows 版');
-  const backupDir = path.join(staged.updateDir, 'backup');
-  const logFile = path.join(staged.updateDir, 'updater.log');
-  const scriptPath = path.join(staged.updateDir, 'updater.ps1');
-  const launcherPath = path.join(staged.updateDir, 'updater-launcher.cmd');
+  // backup/log/脚本全部唯一命名，旧残留删不掉也不会卡住本次更新
+  const suffix = uniqueSuffix();
+  const backupDir = path.join(staged.updateDir, `backup-${suffix}`);
+  const logFile = path.join(staged.updateDir, `updater-${suffix}.log`);
+  const scriptPath = path.join(staged.updateDir, `updater-${suffix}.ps1`);
+  const launcherPath = path.join(staged.updateDir, `updater-launcher-${suffix}.cmd`);
   fs.writeFileSync(scriptPath, buildUpdaterScript(), 'ascii');
-  try { fs.unlinkSync(logFile); } catch (_) {}
 
   const envVars = {
     YD_UPDATE_PID: String(pid),
@@ -302,5 +443,9 @@ module.exports = {
   downloadAndStageUpdate,
   launchUpdater,
   buildUpdaterScript,
-  findStagedExe
+  findStagedExe,
+  robustRemove,
+  cleanupStaleUpdates,
+  friendlyUpdateError,
+  uniqueSuffix
 };
