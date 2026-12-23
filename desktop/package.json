@@ -66,5 +66,5 @@
     "start": "electron .",
     "test": "node test/api-smoke.js"
   },
-  "version": "0.1.4"
+  "version": "0.1.5"
 }
