@@ -362,8 +362,22 @@ window.yd.onKernelProgress((progress) => {
 
 /* ---------- 更新 ---------- */
 
+/* 更新错误中文化兜底：主进程已翻译，这里再挡一层原始英文报错 */
+function friendlyUpdateMessage(err) {
+  const raw = String((err && err.message) || err || '')
+    .replace(/^Error invoking remote method '[^']+':\s*/i, '')
+    .replace(/^Error:\s*/i, '')
+    .trim();
+  if (/[\u4e00-\u9fff]/.test(raw) && !/ENOTEMPTY|EPERM|EBUSY|EACCES/i.test(raw)) {
+    return raw;
+  }
+  return '更新失败：已保留旧版，可点「重试更新」，或打开下载页手动下载';
+}
+
 function showUpdate(info) {
   updateInfo = info;
+  $('btn-update-apply').textContent = '立即更新';
+  $('btn-apply-update').textContent = '立即更新';
   const notes = info.notes ? `更新说明：${info.notes.split('\n').filter(Boolean).slice(0, 3).join(' ')}` : '';
   $('update-text').textContent =
     `发现新版本 v${info.latest}（当前 v${info.current}），点「立即更新」自动下载替换并重启，任务和设置不受影响。${notes}`;
@@ -388,9 +402,13 @@ async function applyUpdate() {
       buttons.forEach((b) => { b.disabled = false; });
     }
   } catch (err) {
-    $('update-text').textContent = `更新失败：${err.message}（旧版可继续使用）`;
-    $('update-status').textContent = `更新失败：${err.message}`;
-    showNotice(`更新失败：${err.message}`, 'error');
+    // 只显示一条中文横幅，不再重复弹提示；按钮变「重试更新」
+    const message = friendlyUpdateMessage(err);
+    $('update-banner').hidden = false;
+    $('update-text').textContent = message;
+    $('update-status').textContent = '更新失败，旧版可继续使用';
+    $('btn-update-apply').textContent = '重试更新';
+    $('btn-apply-update').textContent = '重试更新';
     buttons.forEach((b) => { b.disabled = false; });
   }
 }
@@ -422,7 +440,7 @@ $('btn-check-update').addEventListener('click', async (event) => {
   try {
     const info = await window.yd.checkUpdate();
     if (!info.ok) {
-      showNotice(`检查更新失败：${info.error}`, 'error');
+      showNotice(friendlyUpdateMessage(new Error(info.error)), 'error');
     } else if (info.hasUpdate) {
       showUpdate(info);
     } else {
