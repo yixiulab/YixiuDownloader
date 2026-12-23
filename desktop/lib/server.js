@@ -16,7 +16,7 @@ const crypto = require('crypto');
 const { ensureDir } = require('./util');
 
 const DEFAULT_PORT = 37652;
-const VERSION = '0.1.0';
+const VERSION = require('../package.json').version;
 const MAX_BODY_BYTES = 1024 * 1024;
 
 /*

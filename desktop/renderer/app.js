@@ -364,16 +364,57 @@ window.yd.onKernelProgress((progress) => {
 
 function showUpdate(info) {
   updateInfo = info;
-  $('update-text').textContent = `发现新版本 v${info.latest}（当前 v${info.current}），下载后解压替换即可，任务和设置不受影响。`;
+  const notes = info.notes ? `更新说明：${info.notes.split('\n').filter(Boolean).slice(0, 3).join(' ')}` : '';
+  $('update-text').textContent =
+    `发现新版本 v${info.latest}（当前 v${info.current}），点「立即更新」自动下载替换并重启，任务和设置不受影响。${notes}`;
   $('update-banner').hidden = false;
-  $('update-status').textContent = `有新版本 v${info.latest} 可下载`;
+  $('update-status').textContent = `有新版本 v${info.latest}，可一键更新`;
+  $('btn-apply-update').hidden = false;
 }
 
+/* 一键更新：主进程下载校验解压后自动替换重启，这里只显示进度 */
+async function applyUpdate() {
+  const buttons = [$('btn-update-apply'), $('btn-apply-update'), $('btn-check-update')];
+  buttons.forEach((b) => { b.disabled = true; });
+  $('update-banner').hidden = false;
+  $('update-text').textContent = '正在准备更新…';
+  try {
+    const result = await window.yd.applyUpdate();
+    if (result && result.updated) {
+      $('update-text').textContent = `新版 v${result.version} 已准备好，正在重启…`;
+      $('update-status').textContent = '正在重启到新版…';
+    } else {
+      showNotice((result && result.message) || '已是最新版');
+      buttons.forEach((b) => { b.disabled = false; });
+    }
+  } catch (err) {
+    $('update-text').textContent = `更新失败：${err.message}（旧版可继续使用）`;
+    $('update-status').textContent = `更新失败：${err.message}`;
+    showNotice(`更新失败：${err.message}`, 'error');
+    buttons.forEach((b) => { b.disabled = false; });
+  }
+}
+
+$('btn-update-apply').addEventListener('click', applyUpdate);
+$('btn-apply-update').addEventListener('click', applyUpdate);
 $('btn-update-open').addEventListener('click', () => {
   if (updateInfo) window.yd.openDownloadPage(updateInfo.url);
 });
 $('btn-update-dismiss').addEventListener('click', () => {
   $('update-banner').hidden = true;
+});
+
+window.yd.onUpdateProgress((progress) => {
+  const phaseText = {
+    downloading: `正在下载新版 ${progress.percent || 0}%` +
+      (progress.total ? `（${formatBytes(progress.received)} / ${formatBytes(progress.total)}）` : ''),
+    verifying: '正在校验更新包…',
+    extracting: '正在解压新版…',
+    restarting: '新版已准备好，正在重启…'
+  }[progress.phase] || '正在更新…';
+  $('update-banner').hidden = false;
+  $('update-text').textContent = phaseText;
+  $('update-status').textContent = phaseText;
 });
 $('btn-check-update').addEventListener('click', async (event) => {
   const button = event.target;

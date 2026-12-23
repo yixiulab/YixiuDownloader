@@ -20,7 +20,11 @@ const { Aria2Engine } = require('./lib/aria2');
 const { YtDlpEngine } = require('./lib/ytdlp');
 const { TaskManager } = require('./lib/tasks');
 const { createApiServer, ensureToken, DEFAULT_PORT } = require('./lib/server');
-const { checkForUpdate } = require('./lib/update');
+const {
+  checkForUpdate,
+  downloadAndStageUpdate,
+  launchUpdater
+} = require('./lib/update');
 const {
   ensureDir,
   atomicWriteJson,
@@ -220,6 +224,40 @@ function registerIpc() {
   ipcMain.handle('kernels:check-ytdlp', () => kernels.checkYtDlpUpdate());
 
   ipcMain.handle('update:check', () => checkForUpdate(APP_VERSION));
+  /*
+   * 一键更新：下载新版 -> 校验 -> 解压 -> 启动隐藏辅助进程替换 -> 退出本程序，
+   * 辅助进程等本进程退出后覆盖程序文件并自动重启新版。
+   * 任务/设置/内核都在 userData，不受影响；失败保留旧版并中文报错。
+   */
+  let updating = false;
+  ipcMain.handle('update:apply', async () => {
+    if (updating) throw new Error('正在更新中，请稍候');
+    if (!app.isPackaged) throw new Error('开发模式不支持自动更新，请用打包版');
+    updating = true;
+    try {
+      const info = await checkForUpdate(APP_VERSION);
+      if (!info.ok) throw new Error(`检查更新失败：${info.error}`);
+      if (!info.hasUpdate) return { updated: false, message: '已是最新版' };
+      const staged = await downloadAndStageUpdate(
+        info,
+        app.getPath('userData'),
+        (p) => sendToRenderer('update:progress', p)
+      );
+      sendToRenderer('update:progress', { phase: 'restarting', percent: 100 });
+      const appDir = path.dirname(process.execPath);
+      const exeName = path.basename(process.execPath);
+      launchUpdater(staged, appDir, exeName, process.pid);
+      log(`已启动更新辅助进程，目标版本 v${info.latest}，本程序即将退出`);
+      // 稍等一拍让渲染进程收到重启提示，再走正常退出清理
+      setTimeout(() => {
+        isQuitting = true;
+        app.quit();
+      }, 600);
+      return { updated: true, version: info.latest };
+    } finally {
+      updating = false;
+    }
+  });
   ipcMain.handle('update:open', async (_e, url) => {
     // 只允许打开本项目 GitHub 页面，防止渲染进程被诱导打开任意链接
     const target = String(url || '');
@@ -300,7 +338,7 @@ async function boot() {
     })
     .catch((err) => log(`内核预下载出错：${err.message}`));
 
-  // 启动时检查更新：有新版只提示，不自动替换
+  // 启动时自动检查更新：有新版在界面提示，一键更新自动替换重启
   checkForUpdate(APP_VERSION)
     .then((info) => {
       if (info.hasUpdate) sendToRenderer('update:available', info);

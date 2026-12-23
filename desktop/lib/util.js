@@ -218,7 +218,7 @@ const RETRY_DELAYS_MS = [5000, 15000, 45000];
 
 /* ---------------- HTTP(S) 下载与请求（跟随重定向） ---------------- */
 
-const USER_AGENT = 'YixiuDownloader/0.1.0';
+const USER_AGENT = `YixiuDownloader/${require('../package.json').version}`;
 
 function requestOnce(url, headers) {
   return new Promise((resolve, reject) => {

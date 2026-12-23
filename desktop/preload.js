@@ -25,6 +25,7 @@ contextBridge.exposeInMainWorld('yd', {
   checkYtDlpUpdate: () => ipcRenderer.invoke('kernels:check-ytdlp'),
   // 更新
   checkUpdate: () => ipcRenderer.invoke('update:check'),
+  applyUpdate: () => ipcRenderer.invoke('update:apply'),
   openDownloadPage: (url) => ipcRenderer.invoke('update:open', url),
   // 事件订阅（返回取消订阅函数）
   onTasksChanged: (cb) => {
@@ -46,5 +47,10 @@ contextBridge.exposeInMainWorld('yd', {
     const listener = (_e, info) => cb(info);
     ipcRenderer.on('update:available', listener);
     return () => ipcRenderer.removeListener('update:available', listener);
+  },
+  onUpdateProgress: (cb) => {
+    const listener = (_e, progress) => cb(progress);
+    ipcRenderer.on('update:progress', listener);
+    return () => ipcRenderer.removeListener('update:progress', listener);
   }
 });

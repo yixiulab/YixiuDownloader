@@ -5,7 +5,7 @@
 ## 鉴权
 - `POST /api/capture`（插件专用）：必须带请求头 `X-YD-Client: extension`，否则 403。
 - 其余 `/api/*` 管理接口：必须带 `Authorization: Bearer <token>`。令牌由桌面端首次启动随机生成，存用户数据目录 `api-token.txt`，界面设置页可查看/复制。
-- `GET /api/health` 无需鉴权，返回 `{ok:true,name:"YixiuDownloader",version:"0.1.0"}`。
+- `GET /api/health` 无需鉴权，返回 `{ok:true,name:"YixiuDownloader",version:"0.1.1"}`。
 
 ## 建任务
 `POST /api/capture` 与 `POST /api/tasks` 请求体相同（JSON）：

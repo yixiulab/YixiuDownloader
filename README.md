@@ -11,6 +11,7 @@
 - **视频页面解析**：粘贴视频页面链接即可下载，可选清晰度（yt-dlp）；HLS/DASH 流媒体分片自动合并为 MP4（ffmpeg）。
 - **断点续传**：暂停、断网、关机后都能从上次进度继续。
 - **本机 API**：只监听 `127.0.0.1` 的本地接口，自己的脚本也能提交和管理下载任务。
+- **自动更新**：启动时自动检查新版，设置里也可手动检查；一键下载、校验并自动替换重启，任务和设置不受影响（v0.1.1 起；v0.1.0 需手动下载新版一次）。
 - **开源免费**：MIT 许可证，无广告、无账号、无统计上报。
 
 ![主界面](docs/screenshots/09-main-with-tasks.png)
@@ -127,6 +128,7 @@ A free and open-source download manager for Windows: multi-connection segmented 
 - **Video page extraction** — paste a video page URL and pick a quality (yt-dlp); HLS/DASH streams are merged into a single MP4 automatically (ffmpeg).
 - **Resumable downloads** — pause, lose your connection, or shut down; transfers continue where they left off.
 - **Local API** — a loopback-only (`127.0.0.1`) HTTP API so your own scripts can submit and manage tasks.
+- **Auto-update** — checks for new releases at startup (or manually in Settings); one click downloads, verifies (SHA-256) and swaps in the new version, then restarts. Tasks and settings are preserved (since v0.1.1; v0.1.0 needs one manual download).
 - **Free & open source** — MIT-licensed, no ads, no accounts, no telemetry.
 
 ## Download & install

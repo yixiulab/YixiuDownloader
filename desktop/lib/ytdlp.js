@@ -10,6 +10,7 @@
  */
 const path = require('path');
 const { spawn, execFile } = require('child_process');
+const { StringDecoder } = require('string_decoder');
 
 const IS_WIN = process.platform === 'win32';
 
@@ -37,6 +38,10 @@ function buildArgs(task, ffmpegDir) {
   const quality = String(task.quality || 'best').toLowerCase();
   const args = [
     '--no-playlist',
+    // 强制 yt-dlp 输出 UTF-8：中文 Windows 下它默认按 cp936 输出，
+    // Node 按 UTF-8 解码会把中文标题变 � 乱码（v0.1.0 实测问题）
+    '--encoding',
+    'utf-8',
     '--newline',
     '--progress',
     // 机器可读进度行：已下字节|总字节|预估总字节|速度|剩余秒
@@ -177,7 +182,13 @@ class YtDlpEngine {
     const proc = spawn(bin, args, {
       windowsHide: true,
       stdio: ['ignore', 'pipe', 'pipe'],
-      cwd: task.dir
+      cwd: task.dir,
+      // 双保险：环境变量也强制 Python 子进程 UTF-8 输出，
+      // 避免中文 Windows 的 cp936 代码页把标题/文件名弄成乱码
+      env: Object.assign({}, process.env, {
+        PYTHONIOENCODING: 'utf-8',
+        PYTHONUTF8: '1'
+      })
     });
     let killed = false;
     const aggregator = createProgressAggregator();
@@ -199,8 +210,12 @@ class YtDlpEngine {
         if (cb.onFilename) cb.onFilename(event.filename);
       }
     };
+    // StringDecoder 处理多字节字符被 chunk 边界切断的情况，
+    // 直接 String(chunk) 会在切断处产生 �
+    const stdoutDecoder = new StringDecoder('utf8');
+    const stderrDecoder = new StringDecoder('utf8');
     const feed = (buf, chunk, isStderr) => {
-      buf += String(chunk);
+      buf += (isStderr ? stderrDecoder : stdoutDecoder).write(chunk);
       const lines = buf.split(/\r?\n/);
       const rest = lines.pop();
       for (const line of lines) {
@@ -222,6 +237,8 @@ class YtDlpEngine {
       if (!killed && cb.onError) cb.onError(new Error(`yt-dlp 启动失败：${err.message}`));
     });
     proc.on('close', (code) => {
+      stdoutBuf += stdoutDecoder.end();
+      stderrBuf += stderrDecoder.end();
       if (stdoutBuf) handleLine(stdoutBuf);
       if (stderrBuf) handleLine(stderrBuf);
       if (killed) return; // 暂停/删除主动杀掉，不报完成也不报错

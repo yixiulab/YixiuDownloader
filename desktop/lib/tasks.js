@@ -266,6 +266,7 @@ class TaskManager extends EventEmitter {
         onDone: () => {
           this._ytdlpRunning--;
           task.status = 'done';
+          this._repairGarbledFilename(task);
           task.speed = 0;
           task.eta = 0;
           task.note = '';
@@ -533,6 +534,64 @@ class TaskManager extends EventEmitter {
     }
   }
 
+  /*
+   * 修复 v0.1.0 乱码任务名：yt-dlp 输出编码问题让中文变 �，
+   * 但落盘文件名本身是正确的。任务名含 � 且对应文件不存在时，
+   * 在下载目录里按扩展名 + 文件大小（与任务总量接近）+ ASCII 骨架
+   * 找唯一候选文件，找到就把任务名改回真实文件名。
+   * 找不到或有多个候选则不动，宁可保留乱码也不猜错。
+   */
+  _repairGarbledFilename(task) {
+    try {
+      if (!task.filename || !task.dir || !fs.existsSync(task.dir)) return false;
+      if (fs.existsSync(path.join(task.dir, task.filename))) return false;
+      const hasReplacement = task.filename.includes('\uFFFD');
+      // 非中文代码页（如意大利语 cp1252）下中文被直接吞掉、不留 �，
+      // 任务名只剩英文部分且对应文件不存在。只对已完成的视频任务做这种修复，
+      // 避免用户手动移走文件时误认。
+      const swallowed =
+        !hasReplacement && task.engine === 'yt-dlp' && task.status === 'done';
+      if (!hasReplacement && !swallowed) return false;
+      const ext = path.extname(task.filename).toLowerCase();
+      // ASCII 骨架：乱码/吞字名里保留下来的英文/数字片段
+      const skeleton = task.filename
+        .replace(/\uFFFD+/g, '\u0001')
+        .split('\u0001')
+        .map((s) => s.trim())
+        .filter((s) => s.length >= 2);
+      const candidates = [];
+      for (const name of fs.readdirSync(task.dir)) {
+        if (name.includes('\uFFFD')) continue;
+        if (ext && path.extname(name).toLowerCase() !== ext) continue;
+        if (name.endsWith('.part') || name.endsWith('.ytdl')) continue;
+        const full = path.join(task.dir, name);
+        let stat;
+        try {
+          stat = fs.statSync(full);
+        } catch (_) {
+          continue;
+        }
+        if (!stat.isFile()) continue;
+        // 大小要与任务总量接近（yt-dlp 估算总量有误差，放宽到 15%）
+        if (task.total > 0) {
+          const diff = Math.abs(stat.size - task.total) / task.total;
+          if (diff > 0.15) continue;
+        }
+        // ASCII 骨架片段要能在真名里找到（至少命中一段；无骨架则只靠大小+扩展名）
+        if (skeleton.length && !skeleton.some((s) => name.includes(s))) continue;
+        candidates.push(name);
+      }
+      if (candidates.length === 1) {
+        this.log(`修复乱码任务名：${task.filename} -> ${candidates[0]}`);
+        task.filename = candidates[0];
+        return true;
+      }
+    } catch (err) {
+      this.log(`修复乱码任务名失败：${err.message}`);
+    }
+    return false;
+  }
+
   /* ---------- 重启恢复 ---------- */
 
   /*
@@ -554,6 +613,8 @@ class TaskManager extends EventEmitter {
       this.tasks.set(task.id, task);
     }
     for (const task of this.tasks.values()) {
+      // v0.1.0 遗留的乱码任务名，恢复时按落盘文件找回真名
+      this._repairGarbledFilename(task);
       if (task.engine === 'aria2' && task.partName && task.status !== 'done') {
         const partPath = path.join(task.dir, task.partName);
         const controlPath = partPath + '.aria2';
