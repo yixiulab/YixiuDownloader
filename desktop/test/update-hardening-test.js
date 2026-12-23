@@ -9,7 +9,8 @@ const {
   cleanupStaleUpdates,
   friendlyUpdateError,
   uniqueSuffix,
-  buildUpdaterScript
+  buildUpdaterScript,
+  sameExePath
 } = require('../lib/update');
 
 let passed = 0;
@@ -89,6 +90,12 @@ async function main() {
   // 更新脚本成功后清 staging
   assert.ok(buildUpdaterScript().includes('staging cleaned'));
   ok('更新脚本含 staging 清理');
+
+  // 单实例路径比较：同路径不弹窗，不同路径才交接
+  assert.ok(sameExePath('C:\\Apps\\易修下载器.exe', 'c:/apps/易修下载器.exe'));
+  assert.ok(!sameExePath('C:\\Old\\易修下载器.exe', 'C:\\New\\易修下载器.exe'));
+  assert.ok(!sameExePath('', 'C:\\New\\易修下载器.exe'));
+  ok('sameExePath 大小写/斜杠不敏感、不同目录判不同');
 
   fs.rmSync(tmp, { recursive: true, force: true });
   console.log(`\n结果：通过 ${passed}，失败 0`);
