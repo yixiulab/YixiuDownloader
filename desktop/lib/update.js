@@ -23,10 +23,6 @@ const {
 } = require('./util');
 const { extractArchive } = require('./kernels');
 
-// Electron 会把 .asar 文件当归档拦截 fs 操作，导致更新残留里的
-// resources/app.asar 删不掉（真机验收实测）；关掉 asar 集成后按普通文件删
-try { process.noAsar = true; } catch (_) {}
-
 const REPO = 'yixiulab/YixiuDownloader';
 const IS_WIN = process.platform === 'win32';
 
@@ -110,25 +106,39 @@ function makeWritableRecursive(target) {
  * 背景：v0.1.1 更新器复用固定 staging 目录，残留非空目录让 rmdir
  * 抛 ENOTEMPTY，更新直接失败（用户 2026-12-23 主电脑实测）。
  */
+let noAsarDepth = 0;
 async function robustRemove(target, attempts) {
   const rounds = attempts || 4;
-  for (let i = 0; i < rounds; i++) {
-    try {
-      await fs.promises.rm(target, {
-        recursive: true,
-        force: true,
-        maxRetries: 3,
-        retryDelay: 200
-      });
-    } catch (_) {}
-    if (!fs.existsSync(target)) return true;
-    makeWritableRecursive(target);
-    await sleepMs(300 * (i + 1));
-  }
+  // Electron 会把 .asar 当归档拦截 fs 操作，残留里的 resources/app.asar
+  // 删不掉（真机验收实测）；只在删除期间临时关 asar 集成，删完恢复，
+  // 全局关会让应用自己读不到 app.asar 起不来
+  noAsarDepth++;
   try {
-    await fs.promises.rm(target, { recursive: true, force: true });
-  } catch (_) {}
-  return !fs.existsSync(target);
+    process.noAsar = true;
+    for (let i = 0; i < rounds; i++) {
+      try {
+        await fs.promises.rm(target, {
+          recursive: true,
+          force: true,
+          maxRetries: 3,
+          retryDelay: 200
+        });
+      } catch (_) {}
+      if (!fs.existsSync(target)) return true;
+      makeWritableRecursive(target);
+      await sleepMs(300 * (i + 1));
+    }
+    try {
+      await fs.promises.rm(target, { recursive: true, force: true });
+    } catch (_) {}
+    return !fs.existsSync(target);
+  } finally {
+    noAsarDepth--;
+    if (noAsarDepth <= 0) {
+      noAsarDepth = 0;
+      try { process.noAsar = false; } catch (_) {}
+    }
+  }
 }
 
 /*
