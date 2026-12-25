@@ -7,6 +7,36 @@
   if (window.__yixiuDownloaderInjected) return;
   window.__yixiuDownloaderInjected = true;
 
+  // 悬浮按钮迷你文案表（经典脚本无法 import lib/i18n.js，与之同步维护）
+  // 语言：settings.language 手动值优先，否则跟浏览器语言
+  const TEXTS = {
+    zh: { download: '下载', title: '用易修下载器下载', sending: '发送中…', sent: '已发送 ✓', failed: '发送失败' },
+    en: { download: 'Download', title: 'Download with Yixiu Downloader', sending: 'Sending…', sent: 'Sent ✓', failed: 'Send failed' },
+    it: { download: 'Scarica', title: 'Scarica con Yixiu Downloader', sending: 'Invio…', sent: 'Inviato ✓', failed: 'Invio non riuscito' }
+  };
+  function pickLocale(setting) {
+    if (TEXTS[setting]) return setting;
+    const lang = String(navigator.language || '').toLowerCase();
+    if (lang.startsWith('zh')) return 'zh';
+    if (lang.startsWith('it')) return 'it';
+    return 'en';
+  }
+  let L = TEXTS[pickLocale(null)];
+  try {
+    chrome.storage.local.get('settings').then((data) => {
+      L = TEXTS[pickLocale(data.settings && data.settings.language)];
+      button.title = L.title;
+      if (!sending) label.textContent = L.download;
+    }).catch(() => {});
+    chrome.storage.onChanged.addListener((changes, area) => {
+      if (area === 'local' && changes.settings) {
+        L = TEXTS[pickLocale(changes.settings.newValue && changes.settings.newValue.language)];
+        button.title = L.title;
+        if (!sending) label.textContent = L.download;
+      }
+    });
+  } catch (_) { /* 存储不可用时按浏览器语言 */ }
+
   const host = document.createElement('div');
   host.style.cssText = 'position:fixed;left:0;top:0;width:0;height:0;z-index:2147483647;pointer-events:none;';
   const shadow = host.attachShadow({ mode: 'closed' });
@@ -32,12 +62,12 @@
       button:disabled { opacity: .75; cursor: default; }
       svg { width: 13px; height: 13px; flex: none; }
     </style>
-    <button type="button" title="用易修下载器下载">
+    <button type="button" title="${L.title}">
       <svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.6"
            stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
         <path d="M12 3v11"/><path d="M6.5 9.5 12 15l5.5-5.5"/><path d="M4 20h16"/>
       </svg>
-      <span>下载</span>
+      <span>${L.download}</span>
     </button>`;
   const button = shadow.querySelector('button');
   const label = shadow.querySelector('span');
@@ -70,7 +100,7 @@
   function show(video) {
     currentVideo = video;
     if (hideTimer) { clearTimeout(hideTimer); hideTimer = null; }
-    if (!sending) label.textContent = '下载';
+    if (!sending) label.textContent = L.download;
     positionButton();
   }
 
@@ -128,7 +158,7 @@
     if (sending) return;
     sending = true;
     button.disabled = true;
-    label.textContent = '发送中…';
+    label.textContent = L.sending;
     const srcUrl = currentVideo ? (currentVideo.currentSrc || currentVideo.src || '') : '';
     try {
       const resp = await chrome.runtime.sendMessage({
@@ -137,14 +167,14 @@
         pageUrl: location.href,
         title: document.title || '',
       });
-      label.textContent = resp && resp.ok ? '已发送 ✓' : '发送失败';
+      label.textContent = resp && resp.ok ? L.sent : L.failed;
     } catch {
-      label.textContent = '发送失败';
+      label.textContent = L.failed;
     } finally {
       setTimeout(() => {
         sending = false;
         button.disabled = false;
-        label.textContent = '下载';
+        label.textContent = L.download;
         scheduleHide();
       }, 1600);
     }

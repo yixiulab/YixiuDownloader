@@ -9,6 +9,12 @@ import {
   parseSize, parseUrl, shouldKeepResource, simpleHash,
 } from './lib/sniff.js';
 import { loadSettings, mergeSettings, saveSettings } from './lib/common.js';
+import { resolveLanguage, translator } from './lib/i18n.js';
+
+/* 当前界面语言的翻译函数，随 settings.language 变化 */
+function t(key, params) {
+  return translator(resolveLanguage(settings.language))(key, params);
+}
 
 const MAX_RESOURCES_PER_TAB = 200;
 
@@ -34,8 +40,11 @@ const ready = (async () => {
 
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area === 'local' && changes.settings) {
+    const oldLanguage = settings.language;
     settings = mergeSettings(changes.settings.newValue);
     syncTakeoverMenu();
+    // 语言变了：右键菜单文案按新语言重建
+    if (settings.language !== oldLanguage) ensureMenus();
   }
 });
 
@@ -245,10 +254,10 @@ async function sendCapture(input) {
       body: JSON.stringify(body),
       signal: controller.signal,
     });
-    if (!resp.ok) return { ok: false, error: `桌面端返回 ${resp.status}` };
+    if (!resp.ok) return { ok: false, error: t('desktopReturned', { status: resp.status }) };
     return { ok: true };
   } catch {
-    return { ok: false, error: '连接不上桌面端，请确认易修下载器已打开' };
+    return { ok: false, error: t('cannotConnect') };
   } finally {
     clearTimeout(timer);
   }
@@ -282,8 +291,8 @@ function notify(title, message) {
 
 async function sendAndNotify(input, successText) {
   const result = await sendCapture(input);
-  if (result.ok) notify('易修下载器', successText || `已发送到桌面端：${input.filename || input.url}`);
-  else notify('发送失败', result.error);
+  if (result.ok) notify(t('appName'), successText || t('sentToDesktop', { name: input.filename || input.url }));
+  else notify(t('sendFailed'), result.error);
   return result;
 }
 
@@ -304,11 +313,11 @@ function ensureMenus() {
 
 async function createMenus() {
   await chrome.contextMenus.removeAll().catch(() => {});
-  chrome.contextMenus.create({ id: MENU.link, title: '用易修下载器下载此链接', contexts: ['link'] });
-  chrome.contextMenus.create({ id: MENU.video, title: '用易修下载器下载此视频', contexts: ['video'] });
-  chrome.contextMenus.create({ id: MENU.page, title: '嗅探本页全部资源并下载', contexts: ['page'] });
+  chrome.contextMenus.create({ id: MENU.link, title: t('menuLink'), contexts: ['link'] });
+  chrome.contextMenus.create({ id: MENU.video, title: t('menuVideo'), contexts: ['video'] });
+  chrome.contextMenus.create({ id: MENU.page, title: t('menuPage'), contexts: ['page'] });
   chrome.contextMenus.create({
-    id: MENU.takeover, title: '接管浏览器下载', type: 'checkbox',
+    id: MENU.takeover, title: t('takeoverTitle'), type: 'checkbox',
     checked: !!settings.takeover, contexts: ['action', 'page'],
   });
 }
@@ -328,7 +337,7 @@ chrome.contextMenus.onClicked.addListener(async (info, tab) => {
   if (info.menuItemId === MENU.takeover) {
     settings = mergeSettings({ ...settings, takeover: !!info.checked });
     await saveSettings(settings);
-    notify('易修下载器', settings.takeover ? '已开启接管浏览器下载' : '已关闭接管浏览器下载');
+    notify(t('appName'), settings.takeover ? t('takeoverOn') : t('takeoverOff'));
     return;
   }
 
@@ -350,7 +359,7 @@ chrome.contextMenus.onClicked.addListener(async (info, tab) => {
   if (info.menuItemId === MENU.page && tab) {
     const list = await getResourcesForTab(tab);
     if (!list.length) {
-      notify('易修下载器', '本页暂未嗅探到可下载资源，播放视频或刷新页面后再试');
+      notify(t('appName'), t('noResourcesNotify'));
       return;
     }
     let ok = 0;
@@ -358,7 +367,7 @@ chrome.contextMenus.onClicked.addListener(async (info, tab) => {
       const r = await sendCapture(res);
       if (r.ok) ok++;
     }
-    notify('易修下载器', ok ? `已发送 ${ok} 个资源到桌面端` : '发送失败：连接不上桌面端');
+    notify(t('appName'), ok ? t('sentResources', { n: ok }) : t('sendFailedNoDesktop'));
   }
 });
 
@@ -373,7 +382,7 @@ async function sendVideoFromPage({ srcUrl, pageUrl, title }) {
     return sendAndNotify({
       url: pageUrl, category: 'video-platform', referer: pageUrl, pageUrl, title,
       filename: filenameFrom({ url: pageUrl, title, category: 'video-platform' }),
-    }, '已发送视频页到桌面端解析下载');
+    }, t('sentVideoPage'));
   }
   if (srcUrl && parseUrl(srcUrl) && !srcUrl.startsWith('blob:')) {
     const category = classify(srcUrl, '') || 'video';
@@ -386,7 +395,7 @@ async function sendVideoFromPage({ srcUrl, pageUrl, title }) {
     url: pageUrl, category: 'video-platform', type: 'video',
     referer: pageUrl, pageUrl, title,
     filename: filenameFrom({ url: pageUrl, title, category: 'video-platform' }),
-  }, '已发送本页到桌面端解析下载');
+  }, t('sentPage'));
 }
 
 // ---------- 接管浏览器下载 ----------
@@ -428,9 +437,11 @@ chrome.downloads.onDeterminingFilename.addListener((item, suggest) => {
       title: '',
     });
     if (result.ok) {
-      notify('易修下载器', `已接管下载：${filename || url}${size ? `（${formatSize(size)}）` : ''}`);
+      notify(t('appName'), size
+        ? t('tookOverSize', { name: filename || url, size: formatSize(size, t('unknownSize')) })
+        : t('tookOver', { name: filename || url }));
     } else {
-      notify('接管失败，已改回浏览器下载', result.error);
+      notify(t('takeoverFailedFallback'), result.error);
       chrome.downloads.download({ url, filename: filename || undefined }).catch(() => {});
     }
   })();
@@ -522,7 +533,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         break;
       }
       default:
-        sendResponse({ ok: false, error: '未知消息' });
+        sendResponse({ ok: false, error: t('unknownMessage') });
     }
   })();
   return true; // 异步回复

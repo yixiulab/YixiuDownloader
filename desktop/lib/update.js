@@ -22,6 +22,8 @@ const {
   ensureDir
 } = require('./util');
 const { extractArchive } = require('./kernels');
+const i18n = require('./i18n');
+const t = i18n.t;
 
 const REPO = 'yixiulab/YixiuDownloader';
 const IS_WIN = process.platform === 'win32';
@@ -206,14 +208,21 @@ function friendlyUpdateError(err) {
     .replace(/^Error:\s*/i, '')
     .trim();
   if (/ENOTEMPTY|EPERM|EBUSY|EACCES|directory not empty|being used by another process/i.test(msg)) {
-    return '更新失败：临时文件清理不掉或被占用，已保留旧版，可点「重试更新」，或打开下载页手动下载';
+    return t('friendlyTemp');
   }
-  if (/校验失败|缺少校验清单|没有便携包条目/.test(msg)) return msg;
+  // 我们自己抛的已本地化提示原样保留（任一语言）
+  const ownKeys = [
+    'updateNoPortable', 'updateNoSums', 'updateSumsNoEntry',
+    'updateChecksumFailed', 'updateNoExe', 'updateExtractFailed',
+    'updateWinOnly', 'updaterLaunchFailed', 'devModeNoUpdate',
+    'updatingWait'
+  ];
+  if (ownKeys.some((k) => i18n.knownMessages(k).includes(msg))) return msg;
   if (/ENOTFOUND|ECONNRESET|ECONNREFUSED|ETIMEDOUT|fetch failed|network|HTTP \d/i.test(msg)) {
-    return '更新失败：网络连接不上更新服务器，已保留旧版，检查网络后可点「重试更新」，或打开下载页手动下载';
+    return t('friendlyNetwork');
   }
   if (/[\u4e00-\u9fff]/.test(msg) && !/[A-Z]{4,}/.test(msg)) return msg;
-  return '更新失败：已保留旧版，可点「重试更新」，或打开下载页手动下载';
+  return t('updateFailedGeneric');
 }
 
 /* 在解压目录里定位主程序 exe（electron-builder 便携包根目录） */
@@ -234,7 +243,7 @@ function findStagedExe(stagingDir) {
 async function downloadAndStageUpdate(info, userDataDir, onProgress) {
   const report = onProgress || (() => {});
   if (!info || !info.zipUrl || !info.zipName) {
-    throw new Error('新版没有找到 Windows 便携包，请到下载页手动下载');
+    throw new Error(t('updateNoPortable'));
   }
   const version = info.latest;
   const updateDir = path.join(userDataDir, 'updates', version);
@@ -251,10 +260,10 @@ async function downloadAndStageUpdate(info, userDataDir, onProgress) {
   } catch (_) {}
 
   // 先取校验清单：本地已有同名 zip 且校验通过就复用，失败重试不用重下 100MB
-  if (!info.sumsUrl) throw new Error('新版缺少校验清单，已中止更新，旧版不受影响');
+  if (!info.sumsUrl) throw new Error(t('updateNoSums'));
   const sumsText = await fetchText(info.sumsUrl);
   const expected = parseChecksumList(sumsText).get(info.zipName);
-  if (!expected) throw new Error('校验清单里没有便携包条目，已中止更新，旧版不受影响');
+  if (!expected) throw new Error(t('updateSumsNoEntry'));
 
   let reuse = false;
   if (fs.existsSync(zipPath)) {
@@ -272,7 +281,7 @@ async function downloadAndStageUpdate(info, userDataDir, onProgress) {
   const actual = await sha256File(zipPath);
   if (actual !== expected) {
     try { fs.unlinkSync(zipPath); } catch (_) {}
-    throw new Error('更新包校验失败（可能下载损坏），已中止更新，旧版不受影响，请重试');
+    throw new Error(t('updateChecksumFailed'));
   }
 
   // 解压到唯一 staging 并确认主程序在；解压失败换一个新目录再试一次，
@@ -284,15 +293,15 @@ async function downloadAndStageUpdate(info, userDataDir, onProgress) {
     try {
       await extractArchive(zipPath, stagingDir);
       const stagedExe = findStagedExe(stagingDir);
-      if (!stagedExe) throw new Error('更新包里没找到主程序，已中止更新，旧版不受影响');
+      if (!stagedExe) throw new Error(t('updateNoExe'));
       return { stagingDir, exeName: path.basename(stagedExe), version, updateDir };
     } catch (err) {
       lastErr = err;
       await robustRemove(stagingDir);
-      if (/没找到主程序/.test(err.message)) throw err;
+      if (i18n.knownMessages('updateNoExe').includes(err.message)) throw err;
     }
   }
-  throw lastErr || new Error('更新包解压失败，已中止更新，旧版不受影响，请重试');
+  throw lastErr || new Error(t('updateExtractFailed'));
 }
 
 /*
@@ -372,7 +381,7 @@ async function waitForLog(logFile, timeoutMs) {
  * 调用方不要退出，旧版继续可用。
  */
 async function launchUpdater(staged, appDir, exeName, pid) {
-  if (!IS_WIN) throw new Error('自动更新目前只支持 Windows 版');
+  if (!IS_WIN) throw new Error(t('updateWinOnly'));
   // backup/log/脚本全部唯一命名，旧残留删不掉也不会卡住本次更新
   const suffix = uniqueSuffix();
   const backupDir = path.join(staged.updateDir, `backup-${suffix}`);
@@ -451,9 +460,7 @@ async function launchUpdater(staged, appDir, exeName, pid) {
     return { logFile, backupDir, method: 'spawn' };
   }
 
-  throw new Error(
-    '更新辅助进程启动失败，已保留旧版继续使用；可到下载页手动下载新版，或重试一次'
-  );
+  throw new Error(t('updaterLaunchFailed'));
 }
 
 /* Windows 路径归一化比较（大小写/斜杠不敏感） */
@@ -471,7 +478,7 @@ function sameExePath(a, b) {
  * 确认辅助进程存活才返回，调用方随后退出本程序。
  */
 async function launchExeAfterExit(exePath, pid, userDataDir) {
-  if (!IS_WIN) throw new Error('切换版本目前只支持 Windows 版');
+  if (!IS_WIN) throw new Error(t('switchWinOnly'));
   const suffix = uniqueSuffix();
   const logFile = path.join(userDataDir, `handover-${suffix}.log`);
   const scriptPath = path.join(userDataDir, `handover-${suffix}.ps1`);
@@ -536,7 +543,7 @@ async function launchExeAfterExit(exePath, pid, userDataDir) {
   if (wmiOk && (await waitForLog(logFile, 8000))) {
     return { logFile, method: 'wmi' };
   }
-  throw new Error('切换失败：辅助进程启动不起来，当前版本继续运行；请先手动退出旧版，再打开新版');
+  throw new Error(t('switchHelperFailed'));
 }
 
 module.exports = {

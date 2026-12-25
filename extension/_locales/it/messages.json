@@ -1,0 +1,11 @@
+{
+  "extName": {
+    "message": "Yixiu Downloader - Rilevatore risorse"
+  },
+  "extDescription": {
+    "message": "Rilevamento universale: individua video, audio, flussi, documenti e archivi nelle pagine web e inviali all'app desktop Yixiu Downloader. Scarica solo contenuti che hai il diritto di salvare."
+  },
+  "extActionTitle": {
+    "message": "Yixiu Downloader - Risorse della pagina"
+  }
+}

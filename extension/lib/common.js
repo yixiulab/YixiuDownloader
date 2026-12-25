@@ -20,6 +20,8 @@ export const DEFAULT_SETTINGS = {
   sendCookie: false,
   // 桌面端本机服务端口
   port: 37652,
+  // 界面语言：auto 跟浏览器，可手动 zh/en/it 并记住
+  language: 'auto',
 };
 
 export function mergeSettings(raw) {
@@ -28,6 +30,7 @@ export function mergeSettings(raw) {
   s.blacklist = Array.isArray(s.blacklist) ? s.blacklist : [];
   s.port = Number(s.port) > 0 ? Number(s.port) : DEFAULT_SETTINGS.port;
   s.takeoverMinMB = Number(s.takeoverMinMB) >= 0 ? Number(s.takeoverMinMB) : DEFAULT_SETTINGS.takeoverMinMB;
+  s.language = ['auto', 'zh', 'en', 'it'].includes(s.language) ? s.language : 'auto';
   return s;
 }
 

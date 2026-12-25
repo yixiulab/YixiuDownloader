@@ -11,86 +11,102 @@
     <div class="brand">
       <img src="../assets/icon-64.png" alt="" class="brand-icon">
       <div>
-        <h1>易修下载器</h1>
-        <p class="subtitle">多连接高速下载 · 视频解析下载</p>
+        <h1 data-i18n="appName">易修下载器</h1>
+        <p class="subtitle" data-i18n="subtitle">多连接高速下载 · 视频解析下载</p>
       </div>
     </div>
     <div class="topbar-actions">
       <span id="version-label" class="version"></span>
-      <button id="btn-settings" class="btn btn-ghost" type="button">设置</button>
+      <button id="btn-settings" class="btn btn-ghost" type="button" data-i18n="settings">设置</button>
     </div>
   </header>
 
   <div id="update-banner" class="banner banner-update" hidden>
     <span id="update-text"></span>
-    <button id="btn-update-apply" class="btn btn-small btn-primary" type="button">立即更新</button>
-    <button id="btn-update-open" class="btn btn-small" type="button">打开下载页</button>
-    <button id="btn-update-dismiss" class="btn btn-small btn-ghost" type="button">稍后再说</button>
+    <button id="btn-update-apply" class="btn btn-small btn-primary" type="button" data-i18n="updateNow">立即更新</button>
+    <button id="btn-update-open" class="btn btn-small" type="button" data-i18n="openDownloadPage">打开下载页</button>
+    <button id="btn-update-dismiss" class="btn btn-small btn-ghost" type="button" data-i18n="later">稍后再说</button>
   </div>
   <div id="notice-banner" class="banner" hidden></div>
 
   <section class="card new-task">
-    <h2>新建任务</h2>
+    <h2 data-i18n="newTask">新建任务</h2>
     <div class="new-task-row">
-      <input id="input-url" type="text" placeholder="粘贴下载链接：文件直链、视频页、m3u8 / mpd…" autocomplete="off" spellcheck="false">
+      <input id="input-url" type="text" placeholder="粘贴下载链接：文件直链、视频页、m3u8 / mpd…" data-i18n-placeholder="urlPlaceholder" autocomplete="off" spellcheck="false">
     </div>
     <div class="new-task-row options">
-      <label>类型
+      <label><span data-i18n="type">类型</span>
         <select id="select-type">
-          <option value="auto" selected>自动识别</option>
-          <option value="http">普通文件</option>
-          <option value="video">视频</option>
+          <option value="auto" selected data-i18n="typeAuto">自动识别</option>
+          <option value="http" data-i18n="typeHttp">普通文件</option>
+          <option value="video" data-i18n="typeVideo">视频</option>
         </select>
       </label>
-      <label>清晰度
+      <label><span data-i18n="quality">清晰度</span>
         <select id="select-quality">
-          <option value="best" selected>最佳画质</option>
+          <option value="best" selected data-i18n="qualityBest">最佳画质</option>
           <option value="1080">1080p</option>
           <option value="720">720p</option>
-          <option value="audio">仅音频（MP3）</option>
+          <option value="audio" data-i18n="qualityAudio">仅音频（MP3）</option>
         </select>
       </label>
-      <button id="btn-create" class="btn btn-primary" type="button">开始下载</button>
+      <button id="btn-create" class="btn btn-primary" type="button" data-i18n="startDownload">开始下载</button>
     </div>
-    <p class="hint">普通文件走多连接引擎（默认 16 连接、断点续传）；视频页与 m3u8/mpd 走视频引擎，分片并发并合并为 MP4。也可以用浏览器插件一键推送。</p>
+    <p class="hint" data-i18n="newTaskHint">普通文件走多连接引擎（默认 16 连接、断点续传）；视频页与 m3u8/mpd 走视频引擎，分片并发并合并为 MP4。也可以用浏览器插件一键推送。</p>
+    <p class="hint" data-i18n="legalNotice">仅下载你有权保存的内容。</p>
   </section>
 
   <section class="card task-card">
     <div class="task-card-head">
-      <h2>下载任务</h2>
+      <h2 data-i18n="tasks">下载任务</h2>
       <span id="task-summary" class="task-summary"></span>
     </div>
     <div id="task-list" class="task-list"></div>
     <div id="task-empty" class="task-empty">
-      <p>还没有任务。粘贴一个链接开始下载，或用浏览器插件推送。</p>
+      <p data-i18n="taskEmpty">还没有任务。粘贴一个链接开始下载，或用浏览器插件推送。</p>
     </div>
   </section>
 
   <section id="settings-panel" class="card settings" hidden>
-    <h2>设置</h2>
+    <h2 data-i18n="settings">设置</h2>
 
     <div class="setting-row">
       <div class="setting-label">
-        <span>下载目录</span>
-        <small>新任务默认保存到这里</small>
+        <span data-i18n="language">界面语言</span>
+        <small data-i18n="languageHint">默认跟随系统语言，可手动切换并记住</small>
       </div>
-      <div class="setting-control dir-control">
-        <input id="setting-dir" type="text" readonly>
-        <button id="btn-choose-dir" class="btn" type="button">选择…</button>
+      <div class="setting-control">
+        <select id="setting-language">
+          <option value="auto" data-i18n="languageAuto">跟随系统</option>
+          <option value="zh">中文</option>
+          <option value="en">English</option>
+          <option value="it">Italiano</option>
+        </select>
       </div>
     </div>
 
     <div class="setting-row">
       <div class="setting-label">
-        <span>默认连接数</span>
-        <small>普通文件多连接下载，失败会自动降连接重试</small>
+        <span data-i18n="downloadDir">下载目录</span>
+        <small data-i18n="downloadDirHint">新任务默认保存到这里</small>
+      </div>
+      <div class="setting-control dir-control">
+        <input id="setting-dir" type="text" readonly>
+        <button id="btn-choose-dir" class="btn" type="button" data-i18n="choose">选择…</button>
+      </div>
+    </div>
+
+    <div class="setting-row">
+      <div class="setting-label">
+        <span data-i18n="connections">默认连接数</span>
+        <small data-i18n="connectionsHint">普通文件多连接下载，失败会自动降连接重试</small>
       </div>
       <div class="setting-control">
         <select id="setting-connections">
           <option value="1">1</option>
           <option value="4">4</option>
           <option value="8">8</option>
-          <option value="16" selected>16（推荐）</option>
+          <option value="16" selected data-i18n="connections16">16（推荐）</option>
           <option value="32">32</option>
         </select>
       </div>
@@ -98,31 +114,31 @@
 
     <div class="setting-row">
       <div class="setting-label">
-        <span>关闭窗口</span>
-        <small>最小化到系统托盘，下载不中断；托盘菜单可退出</small>
+        <span data-i18n="closeWindow">关闭窗口</span>
+        <small data-i18n="closeWindowHint">最小化到系统托盘，下载不中断；托盘菜单可退出</small>
       </div>
       <div class="setting-control">
         <label class="switch-label">
-          <input id="setting-tray" type="checkbox" checked> 最小化到托盘
+          <input id="setting-tray" type="checkbox" checked> <span data-i18n="minimizeToTray">最小化到托盘</span>
         </label>
       </div>
     </div>
 
     <div class="setting-row">
       <div class="setting-label">
-        <span>本机 API</span>
+        <span data-i18n="localApi">本机 API</span>
         <small id="api-address">http://127.0.0.1:37652</small>
       </div>
       <div class="setting-control dir-control">
-        <input id="setting-token" type="text" readonly placeholder="令牌加载中…">
-        <button id="btn-copy-token" class="btn" type="button">复制令牌</button>
+        <input id="setting-token" type="text" readonly placeholder="令牌加载中…" data-i18n-placeholder="tokenPlaceholder">
+        <button id="btn-copy-token" class="btn" type="button" data-i18n="copyToken">复制令牌</button>
       </div>
     </div>
 
     <div class="setting-row kernel-row">
       <div class="setting-label">
-        <span>下载内核</span>
-        <small>aria2 / yt-dlp / ffmpeg 首次使用时从官方渠道下载并校验</small>
+        <span data-i18n="kernels">下载内核</span>
+        <small data-i18n="kernelsHint">aria2 / yt-dlp / ffmpeg 首次使用时从官方渠道下载并校验</small>
       </div>
       <div class="setting-control kernel-control">
         <ul id="kernel-list" class="kernel-list"></ul>
@@ -131,32 +147,32 @@
           <span id="kernel-progress-text"></span>
         </div>
         <div class="kernel-buttons">
-          <button id="btn-kernels-ensure" class="btn" type="button">下载 / 检查内核</button>
-          <button id="btn-ytdlp-update" class="btn" type="button">检查 / 更新 yt-dlp</button>
+          <button id="btn-kernels-ensure" class="btn" type="button" data-i18n="kernelsEnsure">下载 / 检查内核</button>
+          <button id="btn-ytdlp-update" class="btn" type="button" data-i18n="ytdlpUpdateBtn">检查 / 更新 yt-dlp</button>
         </div>
       </div>
     </div>
 
     <div class="setting-row">
       <div class="setting-label">
-        <span>软件更新</span>
+        <span data-i18n="softwareUpdate">软件更新</span>
         <small id="update-status">启动时自动检查，有新版一键更新并自动重启</small>
       </div>
       <div class="setting-control">
-        <button id="btn-check-update" class="btn" type="button">检查更新</button>
-        <button id="btn-apply-update" class="btn btn-primary" type="button" hidden>立即更新</button>
+        <button id="btn-check-update" class="btn" type="button" data-i18n="checkUpdate">检查更新</button>
+        <button id="btn-apply-update" class="btn btn-primary" type="button" hidden data-i18n="updateNow">立即更新</button>
       </div>
     </div>
   </section>
 
   <div id="delete-modal" class="modal-mask" hidden>
     <div class="modal">
-      <h3>删除任务</h3>
+      <h3 data-i18n="deleteTask">删除任务</h3>
       <p id="delete-modal-text"></p>
       <div class="modal-buttons">
-        <button id="btn-delete-task-only" class="btn" type="button">只删任务</button>
-        <button id="btn-delete-with-file" class="btn btn-danger" type="button">任务和文件都删</button>
-        <button id="btn-delete-cancel" class="btn btn-ghost" type="button">取消</button>
+        <button id="btn-delete-task-only" class="btn" type="button" data-i18n="deleteTaskOnly">只删任务</button>
+        <button id="btn-delete-with-file" class="btn btn-danger" type="button" data-i18n="deleteWithFile">任务和文件都删</button>
+        <button id="btn-delete-cancel" class="btn btn-ghost" type="button" data-i18n="cancel">取消</button>
       </div>
     </div>
   </div>

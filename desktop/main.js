@@ -36,6 +36,8 @@ const {
   readJsonSafe,
   clampConnections
 } = require('./lib/util');
+const i18n = require('./lib/i18n');
+const t = i18n.t;
 
 const APP_VERSION = app.getVersion();
 
@@ -63,8 +65,13 @@ function loadSettings() {
   settings = {
     downloadDir: saved.downloadDir || app.getPath('downloads'),
     connections: clampConnections(saved.connections, 16),
-    closeToTray: saved.closeToTray !== false
+    closeToTray: saved.closeToTray !== false,
+    // 界面语言：auto 跟系统，可手动 zh/en/it 并记住
+    language: ['auto', 'zh', 'en', 'it'].includes(saved.language)
+      ? saved.language
+      : 'auto'
   };
+  i18n.setLocale(i18n.resolveLanguage(settings.language, app.getLocale()));
   ensureDir(settings.downloadDir);
   return settings;
 }
@@ -99,7 +106,7 @@ function createWindow() {
     height: 720,
     minWidth: 760,
     minHeight: 520,
-    title: '易修下载器',
+    title: t('appName'),
     icon: path.join(__dirname, 'assets', 'icon.png'),
     autoHideMenuBar: true,
     webPreferences: {
@@ -138,13 +145,21 @@ function createTray() {
     image = nativeImage.createFromPath(path.join(__dirname, 'assets', 'icon.png'));
   }
   tray = new Tray(image.resize({ width: 16, height: 16 }));
-  tray.setToolTip('易修下载器');
+  refreshTrayMenu();
+  tray.on('click', showWindow);
+  tray.on('double-click', showWindow);
+}
+
+/* 托盘提示与菜单随界面语言刷新（语言切换时重建） */
+function refreshTrayMenu() {
+  if (!tray) return;
+  tray.setToolTip(t('appName'));
   tray.setContextMenu(
     Menu.buildFromTemplate([
-      { label: '显示窗口', click: showWindow },
+      { label: t('trayShow'), click: showWindow },
       { type: 'separator' },
       {
-        label: '退出',
+        label: t('trayQuit'),
         click: () => {
           isQuitting = true;
           app.quit();
@@ -152,15 +167,13 @@ function createTray() {
       }
     ])
   );
-  tray.on('click', showWindow);
-  tray.on('double-click', showWindow);
 }
 
 function registerIpc() {
   ipcMain.handle('tasks:list', () => tasks.list());
   ipcMain.handle('tasks:create', (_e, input) => {
     if (!input || !input.url || !String(input.url).trim()) {
-      throw new Error('请先粘贴下载链接');
+      throw new Error(t('pasteLinkFirst'));
     }
     return tasks.create(input);
   });
@@ -185,6 +198,10 @@ function registerIpc() {
     downloadDir: settings.downloadDir,
     connections: settings.connections,
     closeToTray: settings.closeToTray,
+    language: settings.language,
+    locale: i18n.getLocale(),
+    // 当前语言文案表下发渲染进程，保证文案只有一个来源（lib/i18n.js）
+    dict: i18n.DICT[i18n.getLocale()],
     version: APP_VERSION,
     apiPort: DEFAULT_PORT
   }));
@@ -198,13 +215,23 @@ function registerIpc() {
         settings.connections = clampConnections(patch.connections, 16);
       }
       if (patch.closeToTray != null) settings.closeToTray = !!patch.closeToTray;
+      if (['auto', 'zh', 'en', 'it'].includes(patch.language)) {
+        settings.language = patch.language;
+        i18n.setLocale(
+          i18n.resolveLanguage(settings.language, app.getLocale())
+        );
+        if (mainWindow && !mainWindow.isDestroyed()) {
+          mainWindow.setTitle(t('appName'));
+        }
+        refreshTrayMenu();
+      }
       saveSettings();
     }
     return settings;
   });
   ipcMain.handle('settings:choose-dir', async () => {
     const result = await dialog.showOpenDialog(mainWindow, {
-      title: '选择下载目录',
+      title: t('chooseDirTitle'),
       defaultPath: settings.downloadDir,
       properties: ['openDirectory', 'createDirectory']
     });
@@ -240,13 +267,13 @@ function registerIpc() {
    */
   let updating = false;
   ipcMain.handle('update:apply', async () => {
-    if (updating) throw new Error('正在更新中，请稍候');
-    if (!app.isPackaged) throw new Error('开发模式不支持自动更新，请用打包版');
+    if (updating) throw new Error(t('updatingWait'));
+    if (!app.isPackaged) throw new Error(t('devModeNoUpdate'));
     updating = true;
     try {
       const info = await checkForUpdate(APP_VERSION);
       if (!info.ok) throw new Error(info.error);
-      if (!info.hasUpdate) return { updated: false, message: '已是最新版' };
+      if (!info.hasUpdate) return { updated: false, message: t('alreadyLatest') };
       const staged = await downloadAndStageUpdate(
         info,
         app.getPath('userData'),
@@ -312,7 +339,7 @@ async function startApiServer() {
     // 端口被占多半是另一个实例在跑；界面上提示，不崩溃
     log(`本机 API 启动失败：${err.message}`);
     notice(
-      `本机 API 端口 ${DEFAULT_PORT} 启动失败（${err.message}），浏览器插件可能无法推送任务`,
+      t('apiStartFailed', { port: DEFAULT_PORT, error: err.message }),
       'error'
     );
   }
@@ -356,7 +383,7 @@ async function boot() {
       const failed = Object.entries(results).filter(([, r]) => !r.ok);
       if (failed.length) {
         notice(
-          `部分内核下载失败：${failed.map(([n]) => n).join('、')}，可在设置里重试`,
+          t('kernelsPartialFailed', { names: failed.map(([n]) => n).join(', ') }),
           'error'
         );
       }
@@ -420,13 +447,14 @@ async function onSecondInstance(_event, argv) {
   try {
     const { response } = await dialog.showMessageBox(mainWindow, {
       type: 'question',
-      title: '易修下载器',
-      message: `旧版 v${APP_VERSION} 正在运行`,
-      detail:
-        `你刚打开的是另一个位置的易修下载器：\n${otherExe}\n\n` +
-        `当前正在运行的是 v${APP_VERSION}：\n${process.execPath}\n\n` +
-        '是否退出当前版本，切换到刚打开的那个？任务和设置保留，不受影响。',
-      buttons: ['退出旧版，切换过去', '继续用当前版本'],
+      title: t('appName'),
+      message: t('oldVersionRunning', { version: APP_VERSION }),
+      detail: t('handoverDetail', {
+        other: otherExe,
+        version: APP_VERSION,
+        current: process.execPath
+      }),
+      buttons: [t('handoverSwitch'), t('handoverStay')],
       defaultId: 0,
       cancelId: 1
     });
@@ -439,10 +467,10 @@ async function onSecondInstance(_event, argv) {
     } catch (err) {
       dialog.showMessageBox(mainWindow, {
         type: 'error',
-        title: '易修下载器',
-        message: '切换失败',
-        detail: `${err.message}\n\n也可以先从托盘退出旧版，再打开新版。`,
-        buttons: ['知道了']
+        title: t('appName'),
+        message: t('switchFailed'),
+        detail: t('switchFailedDetail', { error: err.message }),
+        buttons: [t('gotIt')]
       });
     }
   } finally {
@@ -469,17 +497,20 @@ if (!app.requestSingleInstanceLock()) {
   );
   if (!otherSupportsHandover && !samePath && app.isPackaged) {
     app.whenReady().then(() => {
+      // 还没走 boot：按已存设置/系统语言定弹窗语言
+      const saved = readJsonSafe(settingsFile(), {});
+      i18n.setLocale(i18n.resolveLanguage(saved.language, app.getLocale()));
       dialog.showMessageBoxSync({
         type: 'info',
-        title: '易修下载器',
+        title: t('appName'),
         message: info && info.version
-          ? `旧版 v${info.version} 正在运行`
-          : '已有易修下载器正在运行',
-        detail:
-          `你打开的这个是 v${APP_VERSION}：\n${process.execPath}\n\n` +
-          '但旧版还在运行，所以弹回的是旧版窗口，这个新版没有打开。\n' +
-          '请先退出旧版（托盘图标右键退出，或关闭旧版窗口后从托盘退出），再打开这个新版。任务和设置保留，不受影响。',
-        buttons: ['知道了']
+          ? t('oldVersionRunning', { version: info.version })
+          : t('alreadyRunning'),
+        detail: t('newVersionNotOpenedDetail', {
+          version: APP_VERSION,
+          path: process.execPath
+        }),
+        buttons: [t('gotIt')]
       });
       app.quit();
     });

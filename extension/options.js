@@ -1,8 +1,15 @@
 // 易修下载器插件设置页：自动保存（原创实现）
 import { loadSettings, mergeSettings, saveSettings } from './lib/common.js';
+import { applyI18n, resolveLanguage, translator } from './lib/i18n.js';
 
 const $ = (id) => document.getElementById(id);
 let settings;
+let t = translator('zh');
+
+function applyLanguage() {
+  t = applyI18n(resolveLanguage(settings.language));
+  document.title = t('optionsTitle');
+}
 
 function flashSaved() {
   const el = $('saved');
@@ -26,6 +33,7 @@ function render() {
   $('blacklist').value = settings.blacklist.join('\n');
   $('send-cookie').checked = !!settings.sendCookie;
   $('port').value = settings.port;
+  $('language').value = settings.language || 'auto';
 }
 
 async function init() {
@@ -35,7 +43,14 @@ async function init() {
     const granted = await chrome.permissions.contains({ permissions: ['cookies'] }).catch(() => false);
     if (!granted) settings.sendCookie = false;
   }
+  applyLanguage();
   render();
+
+  $('language').addEventListener('change', (e) => {
+    settings.language = e.target.value;
+    applyLanguage();
+    persist();
+  });
 
   $('takeover').addEventListener('change', (e) => {
     settings.takeover = e.target.checked;
@@ -88,20 +103,20 @@ async function init() {
   $('test-connection').addEventListener('click', async () => {
     const result = $('connection-result');
     result.className = 'hint';
-    result.textContent = '检测中…';
+    result.textContent = t('checking');
     await persist(); // 先保存端口再测，后台按新端口请求
     try {
       const resp = await chrome.runtime.sendMessage({ type: 'yd:health' });
       if (resp && resp.ok) {
         result.className = 'hint ok';
-        result.textContent = `已连接${resp.version ? `（桌面端 v${resp.version}）` : ''} ✓`;
+        result.textContent = resp.version ? t('connectedVersion', { version: resp.version }) : t('connected');
       } else {
         result.className = 'hint bad';
-        result.textContent = '未连接：请确认桌面端已打开、端口一致';
+        result.textContent = t('notConnected');
       }
     } catch {
       result.className = 'hint bad';
-      result.textContent = '未连接：请确认桌面端已打开、端口一致';
+      result.textContent = t('notConnected');
     }
   });
 }

@@ -26,6 +26,7 @@ const {
   RETRY_DELAYS_MS,
   newId
 } = require('./util');
+const { t } = require('./i18n');
 
 const MAX_YTDLP_CONCURRENT = 3;
 const POLL_INTERVAL_MS = 500;
@@ -146,7 +147,7 @@ class TaskManager extends EventEmitter {
       filename = filenameFromUrl(url);
     }
     if (!filename && input.title) filename = sanitizeFilename(input.title, '');
-    if (!filename) filename = isMagnet ? '磁力链接任务' : 'download';
+    if (!filename) filename = isMagnet ? t('magnetTask') : 'download';
     if (engine === 'aria2' && !isMagnet && !path.extname(filename)) {
       filename += extFromMime(input.mime) || '';
     }
@@ -221,7 +222,7 @@ class TaskManager extends EventEmitter {
     task.currentConnections = conn;
     task.status = 'waiting';
     task.error = '';
-    task.note = task.retryIndex > 0 ? `第 ${task.retryIndex} 次重试（${conn} 连接）` : '';
+    task.note = task.retryIndex > 0 ? t('retryNote', { n: task.retryIndex, conn }) : '';
     this._changed(task);
     const gid = await this.aria2.add(task, conn);
     task.gid = gid;
@@ -233,7 +234,7 @@ class TaskManager extends EventEmitter {
   async _startYtdlp(task) {
     if (this._ytdlpRunning >= MAX_YTDLP_CONCURRENT) {
       task.status = 'waiting';
-      task.note = '排队等待（视频任务并发上限 3）';
+      task.note = t('queueNote');
       this._changed(task);
       return;
     }
@@ -257,7 +258,7 @@ class TaskManager extends EventEmitter {
         onMerging: () => {
           task.status = 'merging';
           task.speed = 0;
-          task.note = '正在用 ffmpeg 合并为 MP4';
+          task.note = t('mergingNote');
           this._changed(task);
         },
         onFilename: (name) => {
@@ -349,7 +350,7 @@ class TaskManager extends EventEmitter {
       if (info.status === 'complete') {
         this._completeAria2(task);
       } else if (info.status === 'error') {
-        this._aria2Failed(task, info.errorMessage || `错误码 ${info.errorCode}`);
+        this._aria2Failed(task, info.errorMessage || t('ariaErrorCode', { code: info.errorCode }));
       } else if (info.status === 'paused') {
         task.status = 'paused';
         task.speed = 0;
@@ -381,7 +382,7 @@ class TaskManager extends EventEmitter {
           task.filename = path.basename(finalPath);
         }
       } catch (err) {
-        this._fail(task, new Error(`下载完成但改名失败：${err.message}`));
+        this._fail(task, new Error(t('renameFailed', { error: err.message })));
         return;
       }
     }
@@ -406,7 +407,7 @@ class TaskManager extends EventEmitter {
       const nextConn = ladder[task.retryIndex];
       task.status = 'waiting';
       task.error = '';
-      task.note = `下载失败（${message}），${Math.round(delay / 1000)} 秒后以 ${nextConn} 连接重试`;
+      task.note = t('retryWaitNote', { message, seconds: Math.round(delay / 1000), conn: nextConn });
       this._changed(task);
       task._retryTimer = setTimeout(() => {
         if (task.status !== 'waiting') return; // 用户已暂停/删除
@@ -416,7 +417,7 @@ class TaskManager extends EventEmitter {
     } else {
       this._fail(
         task,
-        new Error(`${message}（已按 ${ladder.join('→')} 连接重试仍失败，可点继续再试）`)
+        new Error(t('retryExhausted', { message, ladder: ladder.join('→') }))
       );
     }
   }
@@ -632,7 +633,7 @@ class TaskManager extends EventEmitter {
       }
       if (['downloading', 'waiting', 'merging'].includes(task.status)) {
         task.status = 'waiting';
-        task.note = '重启后自动续传';
+        task.note = t('resumeAfterRestart');
         this._start(task).catch((err) =>
           task.engine === 'aria2'
             ? this._aria2Failed(task, err.message)

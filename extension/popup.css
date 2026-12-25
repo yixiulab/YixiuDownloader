@@ -153,3 +153,10 @@ footer button { flex: 1; }
   border-top: 1px solid #bbf7d0;
 }
 .toast.error { background: #fef2f2; color: #991b1b; border-top-color: #fecaca; }
+.legal {
+  margin: 0;
+  padding: 0 14px 10px;
+  font-size: 11px;
+  text-align: center;
+  color: #9ca3af;
+}

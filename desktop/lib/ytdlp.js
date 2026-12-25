@@ -11,6 +11,7 @@
 const path = require('path');
 const { spawn, execFile } = require('child_process');
 const { StringDecoder } = require('string_decoder');
+const { t } = require('./i18n');
 
 const IS_WIN = process.platform === 'win32';
 
@@ -234,7 +235,7 @@ class YtDlpEngine {
       stderrBuf = feed(stderrBuf, c, true);
     });
     proc.on('error', (err) => {
-      if (!killed && cb.onError) cb.onError(new Error(`yt-dlp 启动失败：${err.message}`));
+      if (!killed && cb.onError) cb.onError(new Error(t('ytdlpStartFailed', { error: err.message })));
     });
     proc.on('close', (code) => {
       stdoutBuf += stdoutDecoder.end();
@@ -251,7 +252,7 @@ class YtDlpEngine {
           .join('；');
         if (cb.onError) {
           cb.onError(
-            new Error(detail || `yt-dlp 退出代码 ${code}，可点继续重试或更新 yt-dlp 内核`)
+            new Error(detail || t('ytdlpExit', { code }))
           );
         }
       }

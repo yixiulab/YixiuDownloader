@@ -18,6 +18,7 @@ const http = require('http');
 const crypto = require('crypto');
 const { spawn } = require('child_process');
 const { getFreePort, sleep, clampConnections } = require('./util');
+const { t } = require('./i18n');
 
 class Aria2Engine {
   constructor(kernels, options) {
@@ -86,7 +87,7 @@ class Aria2Engine {
     let lastError = null;
     while (Date.now() < deadline) {
       if (!this.isRunning()) {
-        throw new Error('aria2c 启动后立即退出，请检查内核文件');
+        throw new Error(t('aria2ExitedEarly'));
       }
       try {
         await this._rpcRaw('aria2.getVersion', []);
@@ -96,7 +97,7 @@ class Aria2Engine {
         await sleep(250);
       }
     }
-    throw new Error(`aria2 RPC 未就绪：${lastError ? lastError.message : '超时'}`);
+    throw new Error(t('aria2NotReady', { error: lastError ? lastError.message : t('requestTimeout') }));
   }
 
   _rpcRaw(method, params) {
@@ -126,7 +127,7 @@ class Aria2Engine {
             try {
               const json = JSON.parse(Buffer.concat(chunks).toString('utf8'));
               if (json.error) {
-                const err = new Error(json.error.message || 'aria2 RPC 错误');
+                const err = new Error(json.error.message || t('aria2RpcError'));
                 err.code = json.error.code;
                 reject(err);
               } else {
@@ -138,7 +139,7 @@ class Aria2Engine {
           });
         }
       );
-      req.on('timeout', () => req.destroy(new Error('aria2 RPC 超时')));
+      req.on('timeout', () => req.destroy(new Error(t('aria2RpcTimeout'))));
       req.on('error', reject);
       req.end(body);
     });

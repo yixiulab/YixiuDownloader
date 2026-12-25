@@ -9,18 +9,18 @@
 <header>
   <img src="icons/icon48.png" alt="" width="28" height="28">
   <div class="head-text">
-    <h1>易修下载器</h1>
-    <button id="status" type="button" title="点击重新检测桌面端">
+    <h1 data-i18n="appName">易修下载器</h1>
+    <button id="status" type="button" title="点击重新检测桌面端" data-i18n-title="statusTitle">
       <span id="status-dot" class="dot unknown"></span><span id="status-text">检测桌面端…</span>
     </button>
   </div>
-  <button id="open-options" type="button" class="ghost" title="打开设置">设置</button>
+  <button id="open-options" type="button" class="ghost" title="打开设置" data-i18n-title="settingsTitle" data-i18n="settings">设置</button>
 </header>
 
 <section class="takeover-row">
   <div>
-    <div class="takeover-title">接管浏览器下载</div>
-    <div class="takeover-sub">符合类型/大小的下载自动转交桌面端</div>
+    <div class="takeover-title" data-i18n="takeoverTitle">接管浏览器下载</div>
+    <div class="takeover-sub" data-i18n="takeoverSub">符合类型/大小的下载自动转交桌面端</div>
   </div>
   <label class="switch">
     <input type="checkbox" id="takeover-toggle">
@@ -29,21 +29,22 @@
 </section>
 
 <section class="list-head">
-  <label class="select-all"><input type="checkbox" id="select-all"> 全选</label>
+  <label class="select-all"><input type="checkbox" id="select-all"> <span data-i18n="selectAll">全选</span></label>
   <span id="count-text">本页资源</span>
-  <button id="refresh" type="button" class="ghost small">刷新</button>
+  <button id="refresh" type="button" class="ghost small" data-i18n="refresh">刷新</button>
 </section>
 
 <ul id="resource-list"></ul>
 <p id="empty" class="empty" hidden>
-  本页暂未嗅探到可下载资源。<br>
-  播放视频、或刷新页面后再打开这里看看。
+  <span data-i18n="emptyLine1">本页暂未嗅探到可下载资源。</span><br>
+  <span data-i18n="emptyLine2">播放视频、或刷新页面后再打开这里看看。</span>
 </p>
 
 <footer>
   <button id="download-selected" type="button" class="primary" disabled>下载所选</button>
-  <button id="download-all" type="button" disabled>全部下载</button>
+  <button id="download-all" type="button" disabled data-i18n="downloadAll">全部下载</button>
 </footer>
+<p class="legal" data-i18n="legalNotice">仅下载你有权保存的内容。</p>
 <p id="toast" class="toast" hidden></p>
 
 <script type="module" src="popup.js"></script>

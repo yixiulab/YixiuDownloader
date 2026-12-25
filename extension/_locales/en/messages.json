@@ -1,0 +1,11 @@
+{
+  "extName": {
+    "message": "Yixiu Downloader - Resource Sniffer"
+  },
+  "extDescription": {
+    "message": "Universal resource sniffing: detect videos, audio, streams, documents and archives on web pages and send them to the Yixiu Downloader desktop app. Only download content you have the right to save."
+  },
+  "extActionTitle": {
+    "message": "Yixiu Downloader - Page resources"
+  }
+}

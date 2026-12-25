@@ -415,9 +415,9 @@ export function isBlacklisted(rawUrl, blacklist) {
   return false;
 }
 
-export function formatSize(bytes) {
+export function formatSize(bytes, unknownText) {
   const n = Number(bytes) || 0;
-  if (n <= 0) return '未知大小';
+  if (n <= 0) return unknownText || '未知大小';
   const units = ['B', 'KB', 'MB', 'GB', 'TB'];
   let v = n;
   let i = 0;

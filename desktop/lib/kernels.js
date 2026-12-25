@@ -28,6 +28,7 @@ const {
   fetchJson,
   parseChecksumList
 } = require('./util');
+const { t } = require('./i18n');
 
 const IS_WIN = process.platform === 'win32';
 const IS_LINUX = process.platform === 'linux';
@@ -127,9 +128,9 @@ async function extractArchive(archivePath, destDir) {
   for (const attempt of attempts) {
     const r = await runCapture(attempt.cmd, attempt.args, 300000);
     if (r.ok) return;
-    lastErr = new Error(`${attempt.cmd} 解压失败：${(r.stderr || r.stdout || '').trim()}`);
+    lastErr = new Error(t('extractFailed', { cmd: attempt.cmd, detail: (r.stderr || r.stdout || '').trim() }));
   }
-  throw lastErr || new Error('没有可用的解压方式');
+  throw lastErr || new Error(t('noExtractor'));
 }
 
 class KernelManager extends EventEmitter {
@@ -151,7 +152,7 @@ class KernelManager extends EventEmitter {
       case 'ffmpeg':
         return path.join(this.dir, 'ffmpeg', 'ffmpeg' + EXE);
       default:
-        throw new Error(`未知内核：${name}`);
+        throw new Error(t('unknownKernel', { name }));
     }
   }
 
@@ -228,7 +229,7 @@ class KernelManager extends EventEmitter {
         fs.unlinkSync(destFile);
       } catch (_) {}
       throw new Error(
-        `${name} 校验失败：期望 SHA256 ${expectedSha256}，实际 ${actual}，已删除并拒绝运行`
+        t('kernelChecksumFailed', { name, expected: expectedSha256, actual })
       );
     }
     return actual;
@@ -242,7 +243,7 @@ class KernelManager extends EventEmitter {
       const which = await runCapture(IS_LINUX ? 'which' : 'where', ['aria2c']);
       const systemBin = which.stdout.trim().split(/\r?\n/)[0];
       if (!which.ok || !systemBin) {
-        throw new Error('未找到系统 aria2c，请先安装 aria2（Windows 版会自动下载官方包）');
+        throw new Error(t('aria2NotFound'));
       }
       const destDir = path.join(this.dir, 'aria2');
       ensureDir(destDir);
@@ -269,7 +270,7 @@ class KernelManager extends EventEmitter {
       fs.rmSync(extractDir, { recursive: true, force: true });
       await extractArchive(tmpZip, extractDir);
       const exe = findFileRecursive(extractDir, 'aria2c.exe');
-      if (!exe) throw new Error('aria2 官方包里没找到 aria2c.exe');
+      if (!exe) throw new Error(t('aria2ExeMissing'));
       const destDir = path.join(this.dir, 'aria2');
       fs.rmSync(destDir, { recursive: true, force: true });
       // 连同 COPYING 等许可文件一起保留（GPL 合规）
@@ -327,7 +328,7 @@ class KernelManager extends EventEmitter {
     const sumsText = await fetchText(rel.sumsUrl);
     const expected = parseChecksumList(sumsText).get(rel.assetName);
     if (!expected) {
-      throw new Error(`官方 SHA2-256SUMS 里没有 ${rel.assetName} 的校验值，拒绝下载`);
+      throw new Error(t('ytdlpSumsMissing', { asset: rel.assetName }));
     }
     const tmpFile = path.join(this.dir, 'yt-dlp' + EXE + '.download');
     try {
@@ -359,7 +360,7 @@ class KernelManager extends EventEmitter {
         return;
       } catch (err) {
         lastError = err;
-        if (!/校验失败/.test(err.message)) throw err;
+        if (!/SHA256/.test(err.message)) throw err; // 校验失败文案三语都含 SHA256
       }
     }
     throw lastError;
@@ -369,7 +370,7 @@ class KernelManager extends EventEmitter {
     const sumsText = await fetchText(`${FFMPEG_BASE}/checksums.sha256`);
     const expected = parseChecksumList(sumsText).get(FFMPEG_ASSET);
     if (!expected) {
-      throw new Error(`BtbN checksums.sha256 里没有 ${FFMPEG_ASSET}，拒绝下载`);
+      throw new Error(t('ffmpegSumsMissing', { asset: FFMPEG_ASSET }));
     }
     const tmpArchive = path.join(this.dir, FFMPEG_ASSET + '.download');
     const extractDir = path.join(this.dir, 'ffmpeg-extract');
@@ -384,7 +385,7 @@ class KernelManager extends EventEmitter {
       fs.rmSync(extractDir, { recursive: true, force: true });
       await extractArchive(tmpArchive, extractDir);
       const exe = findFileRecursive(extractDir, 'ffmpeg' + EXE);
-      if (!exe) throw new Error('ffmpeg 包里没找到 ffmpeg 可执行文件');
+      if (!exe) throw new Error(t('ffmpegExeMissing'));
       const destDir = this.ffmpegDir();
       fs.rmSync(destDir, { recursive: true, force: true });
       ensureDir(destDir);
@@ -454,7 +455,7 @@ class KernelManager extends EventEmitter {
       if (name === 'aria2') await this._installAria2();
       else if (name === 'yt-dlp') await this._installYtDlp();
       else if (name === 'ffmpeg') await this._installFfmpeg();
-      else throw new Error(`未知内核：${name}`);
+      else throw new Error(t('unknownKernel', { name }));
       this._progress(name, 'done', { percent: 100 });
       this.emit('status-changed');
       return this.binaryPath(name);

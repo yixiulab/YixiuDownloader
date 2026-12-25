@@ -9,6 +9,7 @@ const http = require('http');
 const https = require('https');
 const net = require('net');
 const crypto = require('crypto');
+const { t } = require('./i18n');
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -236,7 +237,7 @@ function requestOnce(url, headers) {
       (res) => resolve(res)
     );
     req.on('error', reject);
-    req.setTimeout(60000, () => req.destroy(new Error('请求超时')));
+    req.setTimeout(60000, () => req.destroy(new Error(t('requestTimeout'))));
   });
 }
 
@@ -257,7 +258,7 @@ async function getFollowingRedirects(url, headers) {
     }
     return res;
   }
-  throw new Error('重定向次数过多');
+  throw new Error(t('tooManyRedirects'));
 }
 
 /*
