@@ -7,6 +7,7 @@
 ## 功能
 
 - **多连接分段加速**：一个文件多段同时下载（aria2 引擎），充分用满带宽。
+- **Google Drive 直下**：粘贴公开共享的 Drive 文件/文件夹链接直接下载，不用打开浏览器；文档/表格/幻灯片自动导出为 docx/xlsx/pptx，文件夹递归展开批量下载（v0.1.7 起，仅支持「知道链接的任何人可查看」的公开文件）。
 - **浏览器资源嗅探**：配套插件自动发现网页里的视频、音频与文件，一键送到下载器保存。
 - **视频页面解析**：粘贴视频页面链接即可下载，可选清晰度（yt-dlp）；HLS/DASH 流媒体分片自动合并为 MP4（ffmpeg）。
 - **断点续传**：暂停、断网、关机后都能从上次进度继续。
@@ -127,6 +128,7 @@ A free and open-source download manager for Windows: multi-connection segmented 
 ## Features
 
 - **Multi-connection acceleration** — one file, many segments at once (aria2 engine), to make full use of your bandwidth.
+- **Google Drive direct download** — paste a publicly shared Drive file/folder link and download directly, no browser needed; Docs/Sheets/Slides export to docx/xlsx/pptx, folders expand recursively (v0.1.7+, public "anyone with the link" files only).
 - **Browser resource sniffing** — the companion extension finds videos, audio and files on the page you're viewing and sends them to the downloader in one click.
 - **Video page extraction** — paste a video page URL and pick a quality (yt-dlp); HLS/DASH streams are merged into a single MP4 automatically (ffmpeg).
 - **Resumable downloads** — pause, lose your connection, or shut down; transfers continue where they left off.

@@ -27,6 +27,7 @@ const {
   newId
 } = require('./util');
 const { t } = require('./i18n');
+const { expandDriveInput } = require('./gdrive');
 
 const MAX_YTDLP_CONCURRENT = 3;
 const POLL_INTERVAL_MS = 500;
@@ -131,11 +132,35 @@ class TaskManager extends EventEmitter {
 
   /* ---------- 创建 ---------- */
 
-  create(input) {
+  /*
+   * 创建任务。Google Drive 公开链接先展开（文件->直下地址，
+   * 文件夹->多个文件任务），展开失败抛本地化错误给界面；
+   * 其余链接走原分类。返回第一个任务的公开视图，
+   * 文件夹批量时附 createdCount。
+   */
+  async create(input) {
+    const expanded = await expandDriveInput(input || {});
+    if (!expanded) return this._createOne(input);
+    const created = expanded.map((item) => this._createOne(item));
+    const first = created[0];
+    if (created.length > 1) first.createdCount = created.length;
+    if (expanded.truncated) first.truncated = true;
+    if (expanded.skipped) first.skipped = expanded.skipped;
+    return first;
+  }
+
+  _createOne(input) {
     const settings = this.getSettings();
     const url = String(input.url || '').trim();
     const { engine, kind } = classifyTask(input);
-    const dir = input.dir || settings.downloadDir;
+    // Drive 文件夹展开的子目录：逐段清洗后拼到下载目录下
+    const subdir = String(input.subdir || '')
+      .split('/')
+      .filter((seg) => seg.trim())
+      .map((seg) => sanitizeFilename(seg, ''))
+      .filter(Boolean)
+      .join(path.sep);
+    const dir = path.join(input.dir || settings.downloadDir, subdir);
     ensureDir(dir);
     const isMagnet = /^magnet:/i.test(url);
 

@@ -60,6 +60,10 @@ class Aria2Engine {
       '--max-concurrent-downloads=5',
       '--max-tries=5',
       '--retry-wait=3',
+      // 家里网络 IPv6 经常半通：DNS 有 AAAA 但路由不通，aria2 会
+      // 报 unreachable network 且不回退 IPv4（2026-12-27 Drive 直下实测）。
+      // 禁用 IPv6 走 IPv4，对绝大多数下载无影响。
+      '--disable-ipv6=true',
       '--connect-timeout=30',
       '--timeout=60',
       '--summary-interval=0',
