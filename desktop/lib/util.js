@@ -59,9 +59,35 @@ function getFreePort() {
 
 const WINDOWS_RESERVED = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\..*)?$/i;
 
+/*
+ * 修复 UTF-8 字节被按 Latin-1 解码的乱码（mojibake）。
+ * Google Drive 等服务在 Content-Disposition 的 filename= 里直接放
+ * UTF-8 字节，Node http 把响应头按 Latin-1 解码，中文就变成
+ * "æœ€æ–°..." 这种形如 æ/â 开头的乱码。判定严格：原串含
+ * U+0080–U+00FF 字符、不含已正确的中日韩文字、按 Latin-1 还原
+ * 字节后能无损解码为 UTF-8 且解出中日韩文字、往返一致，
+ * 四条全满足才改，否则原样返回，绝不误伤正常西文文件名。
+ */
+function fixMojibakeFilename(name) {
+  const s = String(name == null ? '' : name);
+  if (!/[\u0080-\u00ff]/.test(s)) return s;
+  if (/[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]/.test(s)) return s;
+  let decoded;
+  try {
+    decoded = new TextDecoder('utf-8', { fatal: true }).decode(
+      Buffer.from(s, 'latin1')
+    );
+  } catch (_) {
+    return s;
+  }
+  if (!/[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]/.test(decoded)) return s;
+  if (Buffer.from(decoded, 'utf8').toString('latin1') !== s) return s;
+  return decoded;
+}
+
 /* 把任意字符串清洗成 Windows 可用的文件名（保留中文） */
 function sanitizeFilename(name, fallback) {
-  let s = String(name == null ? '' : name).trim();
+  let s = fixMojibakeFilename(String(name == null ? '' : name)).trim();
   // 去掉路径成分，只留最后一段
   s = s.split(/[\\/]/).pop() || '';
   // Windows 非法字符与控制字符
@@ -335,6 +361,7 @@ module.exports = {
   sha256File,
   getFreePort,
   sanitizeFilename,
+  fixMojibakeFilename,
   uniquePath,
   extFromMime,
   filenameFromUrl,

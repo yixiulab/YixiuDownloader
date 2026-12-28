@@ -1,0 +1,441 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>YixiuDownloader — Free, open-source Windows downloader</title>
+<meta name="description" content="YixiuDownloader: a free, open-source Windows download tool. Multi-connection segmented downloads, browser-extension resource detection, video page parsing, HLS merged to MP4, resume support and a local API. Runs entirely on your PC and collects no data. Only download content you have the right to save.">
+<link rel="canonical" href="https://www.yixiulab.com/en/downloader/">
+<link rel="alternate" hreflang="zh-CN" href="https://www.yixiulab.com/downloader/">
+<link rel="alternate" hreflang="en" href="https://www.yixiulab.com/en/downloader/">
+<link rel="alternate" hreflang="it" href="https://www.yixiulab.com/it/downloader/">
+<link rel="alternate" hreflang="x-default" href="https://www.yixiulab.com/downloader/">
+<link rel="icon" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0naHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmcnIHZpZXdCb3g9JzAgMCA2NCA2NCc+PHJlY3Qgd2lkdGg9JzY0JyBoZWlnaHQ9JzY0JyByeD0nMTQnIGZpbGw9JyMxZDZmZTAnLz48cGF0aCBkPSdNMzIgMTR2MjRNMjEgMjhsMTEgMTEgMTEtMTFNMTggNDhoMjgnIHN0cm9rZT0nI2ZmZicgc3Ryb2tlLXdpZHRoPSc2JyBmaWxsPSdub25lJyBzdHJva2UtbGluZWNhcD0ncm91bmQnIHN0cm9rZS1saW5lam9pbj0ncm91bmQnLz48L3N2Zz4=">
+<style>
+  :root{
+    --blue:#1d6fe0; --blue-dark:#1559b8; --blue-soft:#eaf2fd;
+    --ink:#16283c; --muted:#5b6f84; --line:#dbe6f2; --bg:#ffffff;
+    --bg-soft:#f5f9fe; --ok:#1a9e6b; --radius:14px;
+    --shadow:0 10px 30px rgba(21,89,184,.10);
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html{scroll-behavior:smooth}
+  body{
+    font-family:"Microsoft YaHei","PingFang SC","Noto Sans SC",system-ui,-apple-system,"Segoe UI",sans-serif;
+    color:var(--ink);background:var(--bg);line-height:1.65;
+    -webkit-font-smoothing:antialiased;overflow-x:hidden;
+  }
+  a{color:var(--blue);text-decoration:none}
+  a:hover{text-decoration:underline}
+  .wrap{max-width:1080px;margin:0 auto;padding:0 20px}
+
+  <!-- Top navigation -->
+  header{
+    position:sticky;top:0;z-index:50;background:rgba(255,255,255,.92);
+    backdrop-filter:blur(8px);border-bottom:1px solid var(--line);
+  }
+  .nav{display:flex;align-items:center;gap:14px;height:62px}
+  .brand{display:flex;align-items:center;gap:10px;color:var(--ink);font-weight:700;font-size:18px;white-space:nowrap}
+  .brand:hover{text-decoration:none}
+  .brand small{display:block;font-size:11px;font-weight:400;color:var(--muted);line-height:1.2;letter-spacing:.04em}
+  .nav-links{margin-left:auto;display:flex;align-items:center;gap:22px;font-size:15px}
+  .nav-links a{color:var(--ink)}
+  .nav-links a:hover{color:var(--blue);text-decoration:none}
+  .nav .gh-btn{
+    display:inline-flex;align-items:center;gap:7px;border:1px solid var(--line);
+    border-radius:9px;padding:6px 13px;font-size:14px;background:#fff;
+  }
+  .nav .gh-btn:hover{border-color:var(--blue);color:var(--blue)}
+
+  /* ---------- Hero ---------- */
+  .hero{
+    background:linear-gradient(180deg,var(--blue-soft) 0%,#ffffff 100%);
+    padding:72px 0 56px;text-align:center;
+  }
+  .hero .badge{
+    display:inline-block;background:#fff;border:1px solid var(--line);color:var(--blue-dark);
+    font-size:13px;border-radius:999px;padding:4px 14px;margin-bottom:20px;
+  }
+  .hero h1{font-size:44px;line-height:1.25;letter-spacing:.01em}
+  .hero h1 .accent{color:var(--blue)}
+  .hero .sub{max-width:640px;margin:18px auto 0;color:var(--muted);font-size:17px}
+  .hero-actions{margin-top:34px;display:flex;flex-wrap:wrap;gap:14px;justify-content:center}
+  .btn{
+    display:inline-flex;align-items:center;gap:9px;border-radius:12px;
+    padding:14px 28px;font-size:16px;font-weight:700;transition:transform .12s ease,background .12s ease;
+  }
+  .btn:hover{text-decoration:none;transform:translateY(-1px)}
+  .btn-primary{background:var(--blue);color:#fff;box-shadow:0 8px 20px rgba(29,111,224,.32)}
+  .btn-primary:hover{background:var(--blue-dark)}
+  .btn-ghost{background:#fff;color:var(--blue-dark);border:1px solid var(--line)}
+  .btn-ghost:hover{border-color:var(--blue)}
+  .hero-meta{margin-top:20px;color:var(--muted);font-size:13.5px}
+  .hero-meta span{white-space:nowrap}
+  .hero-meta .dot{margin:0 8px;color:var(--line)}
+
+  <!-- Sections -->
+  section{padding:64px 0}
+  section.soft{background:var(--bg-soft)}
+  .sec-head{text-align:center;max-width:640px;margin:0 auto 40px}
+  .sec-head h2{font-size:30px;line-height:1.35}
+  .sec-head p{color:var(--muted);margin-top:10px;font-size:15.5px}
+
+  <!-- Feature cards -->
+  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:20px}
+  .card{
+    background:#fff;border:1px solid var(--line);border-radius:var(--radius);
+    padding:26px 24px;transition:box-shadow .15s ease,transform .15s ease;
+  }
+  .card:hover{box-shadow:var(--shadow);transform:translateY(-2px)}
+  .card .icon{
+    width:46px;height:46px;border-radius:12px;background:var(--blue-soft);
+    display:flex;align-items:center;justify-content:center;margin-bottom:16px;
+  }
+  .card h3{font-size:17.5px;margin-bottom:8px}
+  .card p{color:var(--muted);font-size:14.5px}
+
+  <!-- Interface mockup (pure CSS) -->
+  .mock{
+    max-width:860px;margin:0 auto;background:#fff;border:1px solid var(--line);
+    border-radius:16px;box-shadow:var(--shadow);overflow:hidden;text-align:left;
+  }
+  .mock-bar{
+    display:flex;align-items:center;gap:8px;padding:11px 16px;
+    background:var(--bg-soft);border-bottom:1px solid var(--line);font-size:13px;color:var(--muted);
+  }
+  .mock-bar .win{width:11px;height:11px;border-radius:50%;flex:none}
+  .mock-bar .title{margin-left:8px;font-weight:600;color:var(--ink)}
+  .mock-body{display:flex;min-height:340px}
+  .mock-side{
+    flex:0 0 168px;border-right:1px solid var(--line);padding:18px 14px;background:#fbfdff;
+    display:flex;flex-direction:column;gap:6px;font-size:14px;
+  }
+  .mock-side .item{padding:8px 12px;border-radius:9px;color:var(--muted);white-space:nowrap}
+  .mock-side .item.on{background:var(--blue-soft);color:var(--blue-dark);font-weight:700}
+  .mock-side .spacer{flex:1}
+  .mock-side .speed{font-size:12.5px;color:var(--muted);padding:0 12px;line-height:1.5}
+  .mock-side .speed b{color:var(--ok);font-size:15px}
+  .mock-main{flex:1;min-width:0;padding:18px 20px}
+  .mock-new{
+    display:flex;gap:10px;margin-bottom:18px;
+  }
+  .mock-new .input{
+    flex:1;min-width:0;border:1px solid var(--line);border-radius:10px;
+    padding:9px 14px;color:var(--muted);font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  }
+  .mock-new .go{
+    flex:none;background:var(--blue);color:#fff;border-radius:10px;
+    padding:9px 20px;font-size:14px;font-weight:700;
+  }
+  .task{border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin-bottom:12px}
+  .task .row1{display:flex;align-items:center;gap:10px}
+  .task .name{font-weight:600;font-size:14.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+  .task .tag{
+    flex:none;font-size:11.5px;border-radius:6px;padding:1px 8px;
+    background:var(--blue-soft);color:var(--blue-dark);
+  }
+  .task .tag.done{background:#e6f6ef;color:var(--ok)}
+  .task .bar{height:7px;border-radius:99px;background:#e8eff7;margin:11px 0 8px;overflow:hidden}
+  .task .bar i{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,var(--blue),#4b93ec)}
+  .task .bar i.full{background:var(--ok)}
+  .task .row2{display:flex;flex-wrap:wrap;gap:6px 16px;color:var(--muted);font-size:12.5px}
+  .mock-note{text-align:center;color:var(--muted);font-size:13px;margin-top:16px}
+
+  <!-- Steps -->
+  .steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:20px;counter-reset:step}
+  .step{background:#fff;border:1px solid var(--line);border-radius:var(--radius);padding:24px 22px}
+  .step .num{
+    width:34px;height:34px;border-radius:50%;background:var(--blue);color:#fff;
+    display:flex;align-items:center;justify-content:center;font-weight:700;font-size:16px;margin-bottom:14px;
+  }
+  .step h3{font-size:16px;margin-bottom:7px}
+  .step p{color:var(--muted);font-size:14px}
+  .step code{
+    background:var(--blue-soft);color:var(--blue-dark);border-radius:6px;
+    padding:1px 7px;font-size:13px;font-family:Consolas,"Courier New",monospace;white-space:nowrap;
+  }
+
+  /* ---------- FAQ ---------- */
+  .faq{max-width:780px;margin:0 auto;display:flex;flex-direction:column;gap:14px}
+  details{
+    background:#fff;border:1px solid var(--line);border-radius:var(--radius);padding:0 22px;
+  }
+  details summary{
+    cursor:pointer;font-weight:700;font-size:15.5px;padding:17px 0;list-style:none;
+    display:flex;justify-content:space-between;align-items:center;gap:14px;
+  }
+  details summary::-webkit-details-marker{display:none}
+  details summary::after{content:"+";color:var(--blue);font-size:22px;font-weight:400;flex:none;line-height:1}
+  details[open] summary::after{content:"−"}
+  details .a{color:var(--muted);font-size:14.5px;padding:0 0 18px}
+  details .a p+p{margin-top:9px}
+
+  <!-- Footer -->
+  footer{border-top:1px solid var(--line);padding:44px 0 52px;color:var(--muted);font-size:14px}
+  .foot{display:flex;flex-wrap:wrap;gap:18px 40px;align-items:flex-start;justify-content:space-between}
+  .foot .brand{font-size:16px}
+  .foot nav{display:flex;flex-wrap:wrap;gap:10px 26px}
+  .foot nav a{color:var(--muted)}
+  .foot nav a:hover{color:var(--blue)}
+  .foot .legal{width:100%;font-size:13px;line-height:1.8}
+
+  @media (max-width:640px){
+    .hero{padding:48px 0 42px}
+    .hero h1{font-size:32px}
+    .hero .sub{font-size:15.5px}
+    .nav-links{gap:14px}
+    .nav-links .hide-m{display:none}
+    section{padding:46px 0}
+    .sec-head h2{font-size:25px}
+    .mock-side{display:none}
+    .mock-main{padding:14px}
+    .btn{padding:13px 22px;font-size:15px}
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="wrap nav">
+    <a class="brand" href="#top" aria-label="YixiuDownloader home">
+      <svg width="38" height="38" viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="14" fill="#1d6fe0"/><path d="M32 13v25M20.5 27.5 32 39l11.5-11.5M17 49h30" stroke="#fff" stroke-width="6" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <span>Yixiu Downloader<small>YIXIU DOWNLOADER</small></span>
+    </a>
+    <nav class="nav-links">
+      <a class="hide-m" href="#features">Features</a>
+      <a class="hide-m" href="#extension">Browser extension</a>
+      <a class="hide-m" href="#faq">FAQ</a>
+      <span class="lang-switch" style="display:inline-flex;gap:10px;font-size:14px;white-space:nowrap"><a href="/downloader/" hreflang="zh-CN">中文</a><a href="/en/downloader/" hreflang="en" style="font-weight:700;color:var(--blue)" aria-current="true">English</a><a href="/it/downloader/" hreflang="it">Italiano</a></span>
+      <a class="gh-btn" href="https://github.com/yixiulab/YixiuDownloader" target="_blank" rel="noopener">
+        <svg width="17" height="17" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg>
+        GitHub
+      </a>
+    </nav>
+  </div>
+</header>
+
+<main id="top">
+
+  <!-- Hero -->
+  <div class="hero">
+    <div class="wrap">
+      <span class="badge">Free & open source · MIT licence · No ads, no account</span>
+      <h1>Downloading, <span class="accent">made simple</span></h1>
+      <p class="sub">Yixiu Downloader is an original, open-source Windows download tool: files download faster over multiple connections, videos and audio on a web page can be detected and saved in one click, and downloads resume after a network drop or shutdown. Everything runs on your own PC and no data is collected.</p>
+      <div class="hero-actions">
+        <a class="btn btn-primary" href="https://github.com/yixiulab/YixiuDownloader/releases/latest" target="_blank" rel="noopener">
+          <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v13M6 11l6 6 6-6M4 21h16"/></svg>
+          Download the Windows portable version
+        </a>
+        <a class="btn btn-ghost" href="#extension">Browser extension setup</a>
+      </div>
+      <p class="hero-meta">
+        <span>Current version v0.1.8</span><span class="dot">·</span>
+        <span>Windows 10 / 11 (64-bit)</span><span class="dot">·</span>
+        <span>No installation — unzip and run</span><span class="dot">·</span>
+        <span>Extension included in the zip</span>
+      </p>
+    </div>
+  </div>
+
+  <!-- Features -->
+  <section id="features">
+    <div class="wrap">
+      <div class="sec-head">
+        <h2>Everything you need, nothing you don’t</h2>
+        <p>No feature bloat, no ads. Just one job done well: getting files onto your PC reliably.</p>
+      </div>
+      <div class="grid">
+        <div class="card">
+          <div class="icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#1d6fe0" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2 4.5 13.5H11L9.5 22 19 10h-6.5L13 2Z"/></svg></div>
+          <h3>Multi-connection segmented downloads</h3>
+          <p>Each file is split into segments downloaded in parallel to make full use of your connection. Powered by the battle-tested aria2 engine, so large files stay stable.</p>
+        </div>
+        <div class="card">
+          <div class="icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#1d6fe0" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m20.5 20.5-4.6-4.6"/></svg></div>
+          <h3>Browser resource detection</h3>
+          <p>The companion browser extension automatically finds videos, audio and files on the current page. One click sends them to the downloader — no link hunting.</p>
+        </div>
+        <div class="card">
+          <div class="icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#1d6fe0" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="5" width="19" height="14" rx="3"/><path d="m10 9.5 5 2.5-5 2.5v-5Z" fill="#1d6fe0" stroke="none"/></svg></div>
+          <h3>Video page parsing</h3>
+          <p>Paste a video page link to parse and download it, with a choice of quality; streaming segments are merged automatically into a single MP4 file (yt-dlp + ffmpeg).</p>
+        </div>
+        <div class="card">
+          <div class="icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#1d6fe0" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.34-5.66"/><path d="M20 3v4h-4"/></svg></div>
+          <h3>Resume interrupted downloads</h3>
+          <p>Pause, lose your connection or shut down — no problem. Reopen the app and it continues from where it left off.</p>
+        </div>
+        <div class="card">
+          <div class="icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#1d6fe0" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m8 8-4.5 4L8 16M16 8l4.5 4L16 16"/></svg></div>
+          <h3>Local API</h3>
+          <p>A local-only interface (127.0.0.1) lets your own scripts and tools hand over download tasks, protected by token authentication.</p>
+        </div>
+        <div class="card">
+          <div class="icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#1d6fe0" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 5 5.8v5.4c0 4.6 3 7.9 7 9.8 4-1.9 7-5.2 7-9.8V5.8L12 3Z"/><path d="m9 11.6 2.2 2.2L15.4 9.6"/></svg></div>
+          <h3>Free, open source, privacy-respecting</h3>
+          <p>MIT-licensed with fully public source code. No account, no ads, no analytics — your download history stays on your own computer.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Interface mockup -->
+  <section class="soft">
+    <div class="wrap">
+      <div class="sec-head">
+        <h2>A look at the interface</h2>
+        <p>Tasks, progress and speed at a glance. Paste a link, press Enter, done.</p>
+      </div>
+      <div class="mock" role="img" aria-label="Yixiu Downloader interface mockup: category sidebar on the left, new-task input and three download tasks on the right">
+        <div class="mock-bar">
+          <span class="win" style="background:#f26d6d"></span>
+          <span class="win" style="background:#f5bf4f"></span>
+          <span class="win" style="background:#3ecf8e"></span>
+          <span class="title">Yixiu Downloader</span>
+        </div>
+        <div class="mock-body">
+          <div class="mock-side">
+            <div class="item on">All tasks</div>
+            <div class="item">Downloading</div>
+            <div class="item">Completed</div>
+            <div class="item">Paused</div>
+            <div class="item">Settings</div>
+            <div class="spacer"></div>
+            <div class="speed">Current speed<br><b>28.6 MB/s</b></div>
+          </div>
+          <div class="mock-main">
+            <div class="mock-new">
+              <div class="input">Paste a download link or video page URL…</div>
+              <div class="go">New task</div>
+            </div>
+            <div class="task">
+              <div class="row1"><span class="name">ubuntu-24.04-desktop-amd64.iso</span><span class="tag">16 connections</span></div>
+              <div class="bar"><i style="width:68%"></i></div>
+              <div class="row2"><span>68%</span><span>4.1 GB / 6.0 GB</span><span>24.3 MB/s</span><span>About 1 min 20 s left</span></div>
+            </div>
+            <div class="task">
+              <div class="row1"><span class="name">Open-course-lecture-3.mp4</span><span class="tag">Video · 1080p</span></div>
+              <div class="bar"><i style="width:34%"></i></div>
+              <div class="row2"><span>34%</span><span>Downloading segments…</span><span>4.3 MB/s</span><span>Merged automatically when done</span></div>
+            </div>
+            <div class="task">
+              <div class="row1"><span class="name">quarterly-report.zip</span><span class="tag done">Completed</span></div>
+              <div class="bar"><i class="full" style="width:100%"></i></div>
+              <div class="row2"><span>100%</span><span>186 MB</span><span>Saved to the Downloads folder</span></div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <p class="mock-note">Interface mockup (the released version may differ slightly)</p>
+    </div>
+  </section>
+
+  <!-- Extension setup -->
+  <section id="extension">
+    <div class="wrap">
+      <div class="sec-head">
+        <h2>Browser extension in three steps</h2>
+        <p>The extension comes with the download package and works in Chrome, Edge and other Chromium-based browsers. It only talks to Yixiu Downloader on your own PC.</p>
+      </div>
+      <div class="steps">
+        <div class="step">
+          <div class="num">1</div>
+          <h3>Download and unzip</h3>
+          <p>Download the Windows portable zip, extract it to any folder, and run Yixiu Downloader once.</p>
+        </div>
+        <div class="step">
+          <div class="num">2</div>
+          <h3>Open the extensions page</h3>
+          <p>Type <code>chrome://extensions</code> (Edge: <code>edge://extensions</code>) in the address bar and turn on “Developer mode” in the top-right corner.</p>
+        </div>
+        <div class="step">
+          <div class="num">3</div>
+          <h3>Load the extension folder</h3>
+          <p>Click “Load unpacked” and select the <code>extension</code> folder from the zip. Then open any web page and click the extension icon to detect resources.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- FAQ -->
+  <section class="soft" id="faq">
+    <div class="wrap">
+      <div class="sec-head">
+        <h2>Frequently asked questions</h2>
+      </div>
+      <div class="faq">
+        <details>
+          <summary>Windows shows “Windows protected your PC” when I open it. What should I do?</summary>
+          <div class="a">
+            <p>This is the standard Windows SmartScreen prompt for new software without a paid code-signing certificate; it does not mean the software is unsafe. Yixiu Downloader is open source and its code is fully public.</p>
+            <p>Once you have confirmed the download came from this page or the official GitHub releases page, click “More info” → “Run anyway”. You only need to do this once.</p>
+          </div>
+        </details>
+        <details>
+          <summary>My antivirus flags it. Is it really a virus?</summary>
+          <div class="a">
+            <p>The downloader launches helper processes such as aria2, yt-dlp and ffmpeg and writes files, which can trigger heuristic false positives in antivirus software — especially for a new release with few downloads so far.</p>
+            <p>You can verify the SHA-256 checksum on the GitHub release page, or upload the file to a multi-engine online scanner for a second opinion. Once satisfied, add the program folder to your antivirus exclusions.</p>
+          </div>
+        </details>
+        <details>
+          <summary>Why can’t some videos be downloaded?</summary>
+          <div class="a">
+            <p>Common reasons: the site requires sign-in to watch, the video is region-restricted, the link has expired, or the site just changed and the parsing component has not caught up yet. First check that it plays normally in your browser, then try again via the extension.</p>
+            <p>Paid, members-only or DRM-protected content cannot and should not be downloaded by bypassing those protections. Parsing is provided by the open-source yt-dlp component, which we keep up to date. Only download content you have the right to save.</p>
+          </div>
+        </details>
+        <details>
+          <summary>Does it collect my data? What about privacy?</summary>
+          <div class="a">
+            <p>No. Yixiu Downloader has no account system, no analytics, no ads and no telemetry. The extension and the desktop app communicate only via the local loopback address (127.0.0.1), never through any server.</p>
+            <p>Your task list and settings live only in the user data folder on your own PC; deleting that folder removes everything. The source code is public — feel free to audit it.</p>
+          </div>
+        </details>
+        <details>
+          <summary>Why isn’t my download any faster?</summary>
+          <div class="a">
+            <p>Multi-connection acceleration requires the server to support segmented downloads without rate limiting. If the source throttles speed, or your connection is already saturated, speed cannot exceed that ceiling — the downloader makes the most of your bandwidth, it cannot break physical limits.</p>
+            <p>Try raising the connection count in Settings; too many simultaneous tasks also share the same bandwidth.</p>
+          </div>
+        </details>
+      </div>
+    </div>
+  </section>
+
+</main>
+
+<footer>
+  <div class="wrap foot">
+    <a class="brand" href="#top">
+      <svg width="30" height="30" viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="14" fill="#1d6fe0"/><path d="M32 13v25M20.5 27.5 32 39l11.5-11.5M17 49h30" stroke="#fff" stroke-width="6" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <span>Yixiu Downloader<small>YIXIU DOWNLOADER</small></span>
+    </a>
+    <nav>
+      <a href="https://github.com/yixiulab/YixiuDownloader" target="_blank" rel="noopener">GitHub repository</a>
+      <a href="https://github.com/yixiulab/YixiuDownloader/releases/latest" target="_blank" rel="noopener">Download releases</a>
+      <a href="https://github.com/yixiulab/YixiuDownloader/issues" target="_blank" rel="noopener">Report an issue</a>
+      <a href="https://github.com/yixiulab/YixiuDownloader/blob/main/THIRD_PARTY_LICENSES.md" target="_blank" rel="noopener">Third-party credits & licences</a>
+    </nav>
+    <p class="legal">
+      © 2026 YixiuLab. Yixiu Downloader is open source under the <a href="https://github.com/yixiulab/YixiuDownloader/blob/main/LICENSE" target="_blank" rel="noopener">MIT licence</a>; the bundled aria2, yt-dlp and ffmpeg are open-source components by their respective authors — see the credits page above.<br>
+      Only download content you have the right to save, and follow the laws of your region and the content provider’s terms of use.
+    </p>
+  </div>
+</footer>
+
+<script>
+  // FAQ accordion: only one open at a time (progressive enhancement; details still work without JS)
+  (function () {
+    var items = document.querySelectorAll(".faq details");
+    items.forEach(function (d) {
+      d.addEventListener("toggle", function () {
+        if (!d.open) return;
+        items.forEach(function (o) { if (o !== d) o.open = false; });
+      });
+    });
+  })();
+</script>
+</body>
+</html>

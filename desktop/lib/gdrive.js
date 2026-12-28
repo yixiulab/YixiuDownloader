@@ -16,6 +16,7 @@
 const https = require('https');
 const http = require('http');
 const { t } = require('./i18n');
+const { fixMojibakeFilename } = require('./util');
 
 const ID_RE = /^[A-Za-z0-9_-]{10,}$/;
 const MAX_FOLDER_DEPTH = 5;
@@ -138,7 +139,17 @@ function filenameFromDisposition(cd) {
     } catch (_) {}
   }
   const plain = cd.match(/filename\s*=\s*"?([^";]+)"?/i);
-  return plain ? plain[1].trim() : '';
+  if (!plain) return '';
+  let name = plain[1].trim();
+  // 有些服务把 filename= 做百分号编码
+  if (/%[0-9a-fA-F]{2}/.test(name)) {
+    try {
+      name = decodeURIComponent(name);
+    } catch (_) {}
+  }
+  // Drive 在 filename= 里直接放 UTF-8 字节，Node 按 Latin-1 解码
+  // 响应头，中文会变成 æ/â 开头的乱码，这里还原（v0.1.8 修复）
+  return fixMojibakeFilename(name);
 }
 
 /*

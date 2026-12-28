@@ -56,6 +56,24 @@ ok('吞字任务名（cp1252 无 �）也能找回真名', () => {
   assert.strictEqual(task.filename, realName);
 });
 
+ok('Drive 中文名乱码任务与落盘文件一并改名', () => {
+  const realName = '最新短剧TikTok（第1集）2026-12-27.mp4';
+  const mojibake = Buffer.from(realName, 'utf8').toString('latin1');
+  fs.writeFileSync(path.join(tmp, mojibake), Buffer.alloc(3000));
+  const task = {
+    filename: mojibake,
+    partName: mojibake + '.part',
+    dir: tmp,
+    total: 3000,
+    engine: 'aria2',
+    status: 'done'
+  };
+  assert.strictEqual(tm._repairGarbledFilename(task), true);
+  assert.strictEqual(task.filename, realName);
+  assert.ok(fs.existsSync(path.join(tmp, realName)));
+  assert.ok(!fs.existsSync(path.join(tmp, mojibake)));
+});
+
 ok('正常任务名不动', () => {
   const task = { filename: '正常名字.mp4', dir: tmp, total: 1 };
   assert.strictEqual(tm._repairGarbledFilename(task), false);

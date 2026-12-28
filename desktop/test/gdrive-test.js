@@ -90,6 +90,26 @@ check('Content-Disposition 文件名（含 UTF-8）', () => {
     '测试.pdf'
   );
   assert.strictEqual(g.filenameFromDisposition(''), '');
+  // Drive 在 filename= 里直接放 UTF-8 字节，Node 按 Latin-1 解码
+  // 响应头（v0.1.7 中文名乱码根因）：模拟该字节流必须还原中文
+  const name = '最新短剧TikTok（第1集）2026-12-27.mp4';
+  const headerAsNodeSees = Buffer.from(
+    `attachment; filename="${name}"`,
+    'utf8'
+  ).toString('latin1');
+  assert.strictEqual(g.filenameFromDisposition(headerAsNodeSees), name);
+  // 百分号编码的 filename=
+  assert.strictEqual(
+    g.filenameFromDisposition(
+      `attachment; filename="${encodeURIComponent('中文 文件.pdf')}"`
+    ),
+    '中文 文件.pdf'
+  );
+  // 正常西文名不误伤
+  assert.strictEqual(
+    g.filenameFromDisposition('attachment; filename="café résumé.pdf"'),
+    'café résumé.pdf'
+  );
 });
 
 check('病毒扫描确认页表单解析', () => {

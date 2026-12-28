@@ -17,6 +17,7 @@ const {
   atomicWriteJson,
   readJsonSafe,
   sanitizeFilename,
+  fixMojibakeFilename,
   uniquePath,
   extFromMime,
   filenameFromUrl,
@@ -219,7 +220,7 @@ class TaskManager extends EventEmitter {
       type: String(input.type || 'auto'),
       referer: input.referer || '',
       pageUrl: input.pageUrl || '',
-      title: input.title || '',
+      title: fixMojibakeFilename(input.title || ''),
       mime: input.mime || '',
       headers: input.headers && typeof input.headers === 'object' ? input.headers : {},
       isMagnet,
@@ -572,6 +573,43 @@ class TaskManager extends EventEmitter {
   _repairGarbledFilename(task) {
     try {
       if (!task.filename || !task.dir || !fs.existsSync(task.dir)) return false;
+      // v0.1.7 及以前 Drive 中文名乱码（UTF-8 被按 Latin-1 解码）：
+      // 反解码得到合法中文名时，把落盘文件一并改名；目标已存在
+      // （重名冲突）则不动，宁可保留乱码也不覆盖用户文件。
+      const unmojibaked = fixMojibakeFilename(task.filename);
+      const decoded =
+        unmojibaked !== task.filename ? sanitizeFilename(unmojibaked, '') : '';
+      if (decoded && decoded !== task.filename) {
+        const oldPath = path.join(task.dir, task.filename);
+        const newPath = path.join(task.dir, decoded);
+        const oldExists = fs.existsSync(oldPath);
+        const newExists = fs.existsSync(newPath);
+        if (oldExists && newExists) return false;
+        if (oldExists) fs.renameSync(oldPath, newPath);
+        if (task.partName) {
+          const decodedPart = sanitizeFilename(
+            fixMojibakeFilename(task.partName),
+            ''
+          );
+          const oldPart = path.join(task.dir, task.partName);
+          const newPart = path.join(task.dir, decodedPart);
+          if (
+            decodedPart &&
+            decodedPart !== task.partName &&
+            fs.existsSync(oldPart) &&
+            !fs.existsSync(newPart)
+          ) {
+            fs.renameSync(oldPart, newPart);
+            if (fs.existsSync(oldPart + '.aria2') && !fs.existsSync(newPart + '.aria2')) {
+              fs.renameSync(oldPart + '.aria2', newPart + '.aria2');
+            }
+            task.partName = decodedPart;
+          }
+        }
+        this.log(`修复乱码文件名：${task.filename} -> ${decoded}`);
+        task.filename = decoded;
+        return true;
+      }
       if (fs.existsSync(path.join(task.dir, task.filename))) return false;
       const hasReplacement = task.filename.includes('\uFFFD');
       // 非中文代码页（如意大利语 cp1252）下中文被直接吞掉、不留 �，
